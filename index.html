@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reparte tu sueldo</title>
+<style>
+  :root {
+    --fondo: #f4f5f7; --tarjeta: #fff; --texto: #16181d; --suave: #646a76;
+    --borde: #e2e4e9; --acento: #14795a; --error: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #111317; --tarjeta: #1b1e24; --texto: #eef0f3; --suave: #9aa1ad;
+      --borde: #2c313a; --acento: #3cc495; --error: #ff8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: var(--fondo); color: var(--texto); }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 16px; }
+  section { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  label { display: block; font-size: .875rem; color: var(--suave); margin-bottom: 6px; }
+  input, select { font: inherit; color: inherit; background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; width: 100%; }
+  #monto { font-size: 2rem; font-weight: 700; }
+  .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .cuenta { display: grid; grid-template-columns: 1fr 86px auto; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--borde); }
+  .cuenta:last-child { border-bottom: 0; }
+  .nombre { font-weight: 600; }
+  .detalle { font-size: .8rem; color: var(--suave); }
+  .pct { display: flex; align-items: center; gap: 4px; }
+  .pct input { padding: 8px; text-align: right; }
+  .valor { font-weight: 700; font-size: 1.15rem; min-width: 96px; text-align: right; font-variant-numeric: tabular-nums; color: var(--acento); }
+  #total { font-size: .9rem; color: var(--suave); margin: 8px 0 0; }
+  #total.mal { color: var(--error); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reparte tu sueldo</h1>
+
+  <section>
+    <label for="monto">¿Cuánto recibiste?</label>
+    <input id="monto" type="number" inputmode="decimal" min="0" step="0.01" placeholder="500">
+    <div class="fila">
+      <div>
+        <label for="periodo">Es mi</label>
+        <select id="periodo">
+          <option value="quincena">Quincena</option>
+          <option value="mes">Sueldo mensual</option>
+        </select>
+      </div>
+      <div>
+        <label for="metodo">Método</label>
+        <select id="metodo"></select>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div id="cuentas"></div>
+    <p id="total" role="status"></p>
+  </section>
+</main>
+
+<script>
+const CUENTAS = [
+  { nombre: "Gastos", detalle: "Casa, comida, transporte, servicios" },
+  { nombre: "Gustos", detalle: "Salidas, compras, entretenimiento" },
+  { nombre: "Ahorro", detalle: "Metas y futuro" },
+  { nombre: "Emergencia", detalle: "Solo imprevistos" },
+];
+
+// Porcentajes en el mismo orden que CUENTAS
+const METODOS = {
+  "503020": { nombre: "50/30/20", pct: [50, 30, 10, 10] },
+  "602020": { nombre: "60/20/20", pct: [60, 20, 10, 10] },
+  "702010": { nombre: "70/20/10", pct: [70, 20, 5, 5] },
+  "ahorrador": { nombre: "Ahorrador fuerte", pct: [50, 15, 20, 15] },
+  "propio": { nombre: "A mi manera", pct: null },
+};
+
+const CLAVE = "reparto-sueldo";
+const $ = (id) => document.getElementById(id);
+const dinero = (centavos) =>
+  "$" + (centavos / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+let estado = { monto: "", periodo: "quincena", metodo: "503020", propio: [50, 30, 10, 10] };
+try { Object.assign(estado, JSON.parse(localStorage.getItem(CLAVE))); } catch {}
+
+const porcentajes = () => METODOS[estado.metodo].pct ?? estado.propio;
+
+// Reparte en centavos para que la suma de las cuentas sea exactamente el monto
+function repartir(centavos, pct) {
+  const exactos = pct.map((p) => (centavos * p) / 100);
+  const partes = exactos.map(Math.floor);
+  const suma = pct.reduce((a, b) => a + b, 0);
+  let sobra = Math.round((centavos * suma) / 100) - partes.reduce((a, b) => a + b, 0);
+  exactos
+    .map((v, i) => [v - partes[i], i])
+    .sort((a, b) => b[0] - a[0])
+    .forEach(([, i]) => { if (sobra > 0) { partes[i]++; sobra--; } });
+  return partes;
+}
+
+function calcular() {
+  const centavos = Math.max(0, Math.round((parseFloat(estado.monto) || 0) * 100));
+  const pct = porcentajes();
+  const suma = Math.round(pct.reduce((a, b) => a + b, 0) * 100) / 100;
+  const partes = repartir(centavos, pct);
+  const alMes = estado.periodo === "quincena" ? 2 : 1;
+
+  document.querySelectorAll(".valor").forEach((el, i) => { el.textContent = dinero(partes[i]); });
+  document.querySelectorAll(".al-mes").forEach((el, i) => {
+    el.textContent = alMes === 2 && centavos ? `Al mes: ${dinero(partes[i] * 2)}` : "";
+  });
+
+  const total = $("total");
+  total.classList.toggle("mal", suma !== 100);
+  if (suma < 100) total.textContent = `Vas en ${suma}%. Te falta repartir ${Math.round((100 - suma) * 100) / 100}%.`;
+  else if (suma > 100) total.textContent = `Vas en ${suma}%. Te pasaste por ${Math.round((suma - 100) * 100) / 100}%.`;
+  else total.textContent = "100% repartido.";
+
+  try { localStorage.setItem(CLAVE, JSON.stringify(estado)); } catch {}
+}
+
+function pintarCuentas() {
+  const pct = porcentajes();
+  $("cuentas").innerHTML = CUENTAS.map((c, i) => `
+    <div class="cuenta">
+      <div>
+        <div class="nombre">${c.nombre}</div>
+        <div class="detalle">${c.detalle}</div>
+        <div class="detalle al-mes"></div>
+      </div>
+      <div class="pct">
+        <input type="number" min="0" max="100" step="1" value="${pct[i]}" data-i="${i}" aria-label="Porcentaje para ${c.nombre}">%
+      </div>
+      <div class="valor"></div>
+    </div>`).join("");
+  calcular();
+}
+
+$("metodo").innerHTML = Object.entries(METODOS)
+  .map(([k, m]) => `<option value="${k}">${m.nombre}</option>`).join("");
+if (!METODOS[estado.metodo]) estado.metodo = "503020";
+$("monto").value = estado.monto;
+$("periodo").value = estado.periodo;
+$("metodo").value = estado.metodo;
+
+$("monto").addEventListener("input", (e) => { estado.monto = e.target.value; calcular(); });
+$("periodo").addEventListener("change", (e) => { estado.periodo = e.target.value; calcular(); });
+$("metodo").addEventListener("change", (e) => { estado.metodo = e.target.value; pintarCuentas(); });
+
+// Al tocar un porcentaje, el método pasa a "A mi manera"
+$("cuentas").addEventListener("input", (e) => {
+  const copia = [...porcentajes()];
+  copia[e.target.dataset.i] = Math.max(0, parseFloat(e.target.value) || 0);
+  estado.propio = copia;
+  estado.metodo = "propio";
+  $("metodo").value = "propio";
+  calcular();
+});
+
+pintarCuentas();
+</script>
+</body>
+</html>
