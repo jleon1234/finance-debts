@@ -17,6 +17,7 @@ Sin claves de Supabase abre en **modo demo** (sin login y sin guardar).
 
 1. Crea un proyecto en https://supabase.com
 2. En **SQL Editor**, pega y ejecuta `supabase/schema.sql`.
+   Ejecuta también `supabase/ingresos.sql` (historial de sueldos).
 3. Copia `.env.example` a `.env.local` y pon la URL y la *publishable key* del proyecto.
 4. En **Authentication → URL Configuration**, agrega `http://localhost:3000/auth/callback` (y luego la de tu dominio).
 5. Reinicia `npm run dev`.
