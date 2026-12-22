@@ -157,6 +157,7 @@ th:first-child, td:first-child { text-align: left; }
 
 /* Chat */
 .chat-boton { position: fixed; z-index: 20; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; border: 0; color: #fff; background: linear-gradient(135deg, #7c3aed, #db2777); box-shadow: 0 10px 30px rgba(0,0,0,.45); cursor: pointer; }
+.mas-boton { position: fixed; z-index: 15; right: 16px; bottom: calc(148px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: #0f172a; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .chat { position: fixed; z-index: 20; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); background: #1c2235; }
 .chat-titulo h2 { margin: 0; }
 .chat-mensajes { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -177,6 +178,7 @@ th:first-child, td:first-child { text-align: left; }
   .acciones { margin-top: auto; }
   .vista { padding-block: 24px 96px; }
   .chat-boton { right: 24px; bottom: 24px; }
+  .mas-boton { right: 24px; bottom: 92px; }
   .chat { inset: auto 24px 24px auto; width: 380px; height: min(600px, calc(100dvh - 48px)); border: 1px solid var(--borde); border-radius: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
 }
 @media (hover: hover) { button:hover:not(:disabled) { filter: brightness(1.12); } }
