@@ -1,15 +1,16 @@
 import type { Deuda } from "./deudas";
 import type { Ingreso } from "./ingresos";
+import { esCuenta } from "./saldos";
 import { crearClienteServidor } from "./supabase/server";
 
-export type Pago = { deuda: string; monto: number; fecha: string };
+export type Pago = { deuda: string; monto: number; fecha: string; cuenta: string };
 const centavos = (n: unknown) => Math.round(Number(n) * 100);
 
 export async function leerIngresos() {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase
     .from("ingresos")
-    .select("id, fecha, periodo, metodo, gastos, gustos, ahorro, emergencia")
+    .select("id, fecha, periodo, metodo, gastos, gustos, ahorro, emergencia, deuda")
     .order("fecha", { ascending: false })
     .order("creado", { ascending: false });
   return { ingresos: (data ?? []) as Ingreso[], error: Boolean(error) };
@@ -21,7 +22,7 @@ export async function leerDeudas() {
     supabase.from("debts")
       .select("id, name, original_balance, current_balance, monthly_payment, annual_interest_rate, due_day, creditors(name)")
       .order("created_at"),
-    supabase.from("debt_payments").select("debt_id, amount, paid_at"),
+    supabase.from("debt_payments").select("debt_id, amount, paid_at, account"),
   ]);
   return {
     deudas: (deudas.data ?? []).map((d): Deuda => ({
@@ -34,20 +35,21 @@ export async function leerDeudas() {
       interes: Number(d.annual_interest_rate),
       dia: d.due_day,
     })),
-    pagos: (pagos.data ?? []).map((p): Pago => ({ deuda: p.debt_id, monto: centavos(p.amount), fecha: p.paid_at })),
+    pagos: (pagos.data ?? []).map((p): Pago => ({ deuda: p.debt_id, monto: centavos(p.amount), fecha: p.paid_at, cuenta: p.account })),
     error: Boolean(deudas.error || pagos.error),
   };
 }
 
-export type Gasto = { id: string; nombre: string; categoria: string; monto: number; fecha: string };
+export type Gasto = { id: string; nombre: string; cuenta: string; monto: number; fecha: string };
 export type Meta = { id: string; nombre: string; objetivo: number; guardado: number; fecha: string | null };
 
 export async function leerGastos() {
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.from("expenses")
-    .select("id, name, category, amount, spent_at").order("spent_at", { ascending: false }).limit(30);
+    .select("id, name, category, amount, spent_at").order("spent_at", { ascending: false }).limit(1000);
   return {
-    gastos: (data ?? []).map((g): Gasto => ({ id: g.id, nombre: g.name, categoria: g.category, monto: centavos(g.amount), fecha: g.spent_at })),
+    gastos: (data ?? []).map((g): Gasto => ({ id: g.id, nombre: g.name, // Lo anotado antes sin cuenta se cuenta como Gastos
+      cuenta: esCuenta(g.category) ? g.category : "gastos", monto: centavos(g.amount), fecha: g.spent_at })),
     error: Boolean(error),
   };
 }

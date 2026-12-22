@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import type { Deuda } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
-import { sumar, type Ingreso } from "@/lib/ingresos";
+import type { Gasto, Pago } from "@/lib/datos";
+import type { Ingreso } from "@/lib/ingresos";
+import { saldos } from "@/lib/saldos";
 import { promedios, proyectar } from "@/lib/proyecciones";
 import { aCentavos, dinero, limitar } from "@/lib/reparto";
 
-type Props = { idioma: Idioma; ingresos: Ingreso[]; deudas: Deuda[]; errorCarga?: boolean };
+type Props = { idioma: Idioma; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; pagos?: Pago[]; errorCarga?: boolean };
 
-export default function Proyecciones({ idioma, ingresos, deudas, errorCarga }: Props) {
+export default function Proyecciones({ idioma, ingresos, deudas, gastos = [], pagos = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
   const base = promedios(ingresos);
   const [ingreso, setIngreso] = useState(base.ingresoMensual ? String(base.ingresoMensual / 100) : "");
@@ -20,9 +22,9 @@ export default function Proyecciones({ idioma, ingresos, deudas, errorCarga }: P
   const [hoy, setHoy] = useState<Date | null>(null);
   useEffect(() => setHoy(new Date()), []);
 
-  const suma = sumar(ingresos);
+  const hay = saldos(ingresos, gastos, pagos, "");
   const { puntos, libreEn } = proyectar({
-    guardado: suma.ahorro + suma.emergencia, ingresoMensual: aCentavos(ingreso),
+    guardado: Math.max(0, hay.ahorro.queda + hay.emergencia.queda), ingresoMensual: aCentavos(ingreso),
     pctAhorro: pct, deudas, extra: aCentavos(extra), meses,
   });
 

@@ -1,9 +1,9 @@
 import type { Deuda } from "./deudas";
-import { totalDe, type Ingreso } from "./ingresos";
+import { sueldos, totalDe, type Ingreso } from "./ingresos";
 
 // Lo que suele entrar al mes y qué parte se guarda, según los últimos 6 pagos
 export function promedios(ingresos: Ingreso[]) {
-  const ultimos = ingresos.slice(0, 6);
+  const ultimos = sueldos(ingresos).slice(0, 6);
   if (!ultimos.length) return { ingresoMensual: 0, pctAhorro: 20 };
   const mensual = ultimos.reduce((s, i) => s + totalDe(i) * (i.periodo === "quincena" ? 2 : 1), 0) / ultimos.length;
   const total = ultimos.reduce((s, i) => s + totalDe(i), 0);

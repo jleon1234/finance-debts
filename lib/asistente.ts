@@ -2,6 +2,9 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { leerDeudas, leerGastos, leerIngresos, leerMetas } from "./datos";
 import { TEXTOS, type Idioma } from "./i18n";
+import { sueldos } from "./ingresos";
+import { anotarExtra, anotarGasto } from "./registrar";
+import { saldos } from "./saldos";
 import { CUENTAS, dinero, limpiar, METODOS, repartir } from "./reparto";
 import type { crearClienteServidor } from "./supabase/server";
 
@@ -13,20 +16,23 @@ type Contexto = {
 
 const centavos = (n: number) => Math.round(n * 100);
 const monto = z.number().positive().max(100_000_000).describe("Monto en dólares, por ejemplo 25.5");
+const cuenta = z.enum(["gastos", "gustos", "ahorro", "emergencia"]).describe("Cuenta de donde sale la plata");
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("AAAA-MM-DD; si no se dice, es hoy");
 
 export async function instrucciones({ hoy, idioma }: Contexto) {
   const [i, d, g, m] = await Promise.all([leerIngresos(), leerDeudas(), leerGastos(), leerMetas()]);
   const datos = {
-    sueldos_recientes: i.ingresos.slice(0, 8),
+    te_queda: saldos(i.ingresos, g.gastos, d.pagos, hoy.slice(0, 7)),
+    sueldos_recientes: sueldos(i.ingresos).slice(0, 8),
+    extras_recientes: i.ingresos.filter((x) => x.periodo === "extra").slice(0, 5),
     deudas: d.deudas,
-    gastos_recientes: g.gastos,
+    gastos_recientes: g.gastos.slice(0, 30),
     metas: m.metas,
     lectura_incompleta: i.error || d.error || g.error || m.error,
   };
   return `Eres el asistente de Reparte, una app de finanzas personales. Responde en ${idioma === "es" ? "español sencillo" : "English"}, en pocas líneas y sin formato markdown.
 
-Puedes guardar datos con las herramientas. Guarda solo lo que la persona pida guardar o diga que ya hizo. Si falta un dato necesario (como el monto o cuál deuda), pregúntalo en vez de inventarlo. "Voy a gastar X" es una consulta: dile si le alcanza mirando la cuenta Gustos (o Gastos si es algo necesario) del último sueldo, restando los gastos registrados desde esa fecha, y pregunta si quiere anotarlo. No puedes borrar ni editar; para eso están las pantallas de la app. No mueves dinero real: solo anotas.
+Puedes guardar datos con las herramientas. Guarda solo lo que la persona pida guardar o diga que ya hizo. Si falta un dato necesario (como el monto o cuál deuda), pregúntalo en vez de inventarlo. "Voy a gastar X" es una consulta: dile si le alcanza mirando te_queda (Gustos, o Gastos si es algo necesario) y pregunta si quiere anotarlo. te_queda ya descuenta gastos y pagos: en gastos y gustos es de este mes, en ahorro y emergencia es lo acumulado. Si en una cuenta queda poco, nada o está en negativo, avísalo claro, por ejemplo "ya no puedes gastar más en Gustos este mes". Si falta saber de qué cuenta salió un gasto o a dónde va un ingreso extra, pregunta. No puedes borrar ni editar; para eso están las pantallas de la app. No mueves dinero real: solo anotas.
 
 Para recomendar una meta de ahorro usa su promedio de sueldos, lo que ya guarda y sus deudas (conviene un fondo de emergencia de 3 a 6 meses de gastos, y pagar primero las deudas con interés alto). Di una cifra y un plazo concretos, explica en una frase por qué, y aclara que es una estimación y no asesoría profesional.
 
@@ -74,7 +80,7 @@ export function herramientas({ supabase, usuario, hoy, idioma, hechos }: Context
     betaZodTool({
       name: "registrar_pago",
       description: "Anota un pago ya hecho a una deuda existente. Usa el id de la deuda.",
-      inputSchema: z.object({ deuda_id: z.string(), monto, fecha }),
+      inputSchema: z.object({ deuda_id: z.string(), monto, cuenta: cuenta.optional(), fecha }),
       run: async (e) => {
         // Solo deudas propias; el saldo se lee de nuevo por si ya hubo otro pago
         const { deudas } = await leerDeudas();
@@ -82,18 +88,35 @@ export function herramientas({ supabase, usuario, hoy, idioma, hechos }: Context
         if (!deuda) throw new Error("Esa deuda no existe.");
         if (centavos(e.monto) > deuda.saldo) throw new Error(`El pago supera el saldo (${dinero(deuda.saldo)}). Pregunta antes de anotar.`);
         const { error } = await supabase.from("debt_payments")
-          .insert({ user_id: usuario, debt_id: deuda.id, amount: e.monto, paid_at: e.fecha ?? hoy });
+          .insert({ user_id: usuario, debt_id: deuda.id, amount: e.monto, paid_at: e.fecha ?? hoy, account: e.cuenta ?? "gastos" });
         return anotar(error, t.hechoPago(dinero(centavos(e.monto)), deuda.nombre));
       },
     }),
     betaZodTool({
       name: "registrar_gasto",
       description: "Anota un gasto que la persona ya hizo o pidió anotar.",
-      inputSchema: z.object({ nombre: z.string().min(1).max(80), categoria: z.string().min(1).max(40), monto, fecha }),
+      inputSchema: z.object({ nombre: z.string().min(1).max(80), cuenta, monto, fecha }),
       run: async (e) => {
-        const { error } = await supabase.from("expenses")
-          .insert({ user_id: usuario, name: e.nombre, category: e.categoria, amount: e.monto, spent_at: e.fecha ?? hoy });
+        const { error } = await anotarGasto(supabase, usuario, { nombre: e.nombre, cuenta: e.cuenta, centavos: centavos(e.monto), fecha: e.fecha ?? hoy });
         return anotar(error, t.hechoGasto(dinero(centavos(e.monto)), e.nombre));
+      },
+    }),
+    betaZodTool({
+      name: "registrar_ingreso_extra",
+      description: "Anota plata extra que entró (no es el sueldo). destino: una cuenta, 'repartido' con sus porcentajes, o 'deuda' para abonarla (con deuda_id).",
+      inputSchema: z.object({
+        monto, destino: z.enum(["gastos", "gustos", "ahorro", "emergencia", "repartido", "deuda"]),
+        deuda_id: z.string().optional(), fecha,
+      }),
+      run: async (e) => {
+        if (e.destino === "deuda") {
+          const { deudas } = await leerDeudas();
+          const deuda = deudas.find((d) => d.id === e.deuda_id);
+          if (!deuda) throw new Error("Esa deuda no existe.");
+          if (centavos(e.monto) > deuda.saldo) throw new Error(`Supera el saldo (${dinero(deuda.saldo)}). Pregunta qué hacer con lo que sobra.`);
+        }
+        const { error } = await anotarExtra(supabase, usuario, { centavos: centavos(e.monto), destino: e.destino, deuda: e.deuda_id, fecha: e.fecha ?? hoy });
+        return anotar(error, t.hechoExtra(dinero(centavos(e.monto))));
       },
     }),
     betaZodTool({

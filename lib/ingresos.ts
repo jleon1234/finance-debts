@@ -1,9 +1,13 @@
 import { CUENTAS } from "./reparto";
 
 export type Cuenta = (typeof CUENTAS)[number]["id"];
-export type Ingreso = Record<Cuenta, number> & { id: string; fecha: string; periodo: "quincena" | "mes"; metodo: string };
+export type Ingreso = Record<Cuenta, number> & { id: string; fecha: string; periodo: "quincena" | "mes" | "extra"; metodo: string; deuda?: number };
 
-export const totalDe = (i: Record<Cuenta, number>) => CUENTAS.reduce((s, c) => s + i[c.id], 0);
+export const totalDe = (i: Record<Cuenta, number> & { deuda?: number }) => CUENTAS.reduce((s, c) => s + i[c.id], i.deuda ?? 0);
+
+// El último sueldo de verdad; los extras no cuentan para el plan ni los promedios
+export type Sueldo = Ingreso & { periodo: "quincena" | "mes" };
+export const sueldos = (lista: Ingreso[]) => lista.filter((i): i is Sueldo => i.periodo !== "extra");
 
 export function sumar(lista: Ingreso[]) {
   const suma: Record<Cuenta, number> = { gastos: 0, gustos: 0, ahorro: 0, emergencia: 0 };

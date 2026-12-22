@@ -5,8 +5,8 @@ import { usuarioActual } from "@/lib/supabase/usuario";
 
 export default async function Inicio() {
   const [idioma, usuario] = await Promise.all([leerIdioma(), usuarioActual()]);
-  if (!usuario) return <Resumen idioma={idioma} ingresos={[]} deudas={[]} />;
+  if (!usuario) return <Resumen idioma={idioma} usuario={null} ingresos={[]} deudas={[]} />;
 
   const [i, d, g, m] = await Promise.all([leerIngresos(), leerDeudas(), leerGastos(), leerMetas()]);
-  return <Resumen idioma={idioma} ingresos={i.ingresos} deudas={d.deudas} gastos={g.gastos} metas={m.metas} errorCarga={i.error || d.error || g.error || m.error} />;
+  return <Resumen idioma={idioma} usuario={usuario.id} ingresos={i.ingresos} deudas={d.deudas} pagos={d.pagos} gastos={g.gastos} metas={m.metas} errorCarga={i.error || d.error || g.error || m.error} />;
 }

@@ -1,5 +1,6 @@
 import Deudas from "@/components/deudas";
 import { leerDeudas, leerIngresos } from "@/lib/datos";
+import { sueldos } from "@/lib/ingresos";
 import { leerIdioma } from "@/lib/i18n-server";
 import { usuarioActual } from "@/lib/supabase/usuario";
 
@@ -11,7 +12,7 @@ export default async function PaginaDeudas() {
   return (
     <Deudas
       idioma={idioma} usuario={usuario} deudas={d.deudas} pagos={d.pagos}
-      ultimo={i.ingresos[0] ?? null} errorCarga={i.error || d.error}
+      ultimo={sueldos(i.ingresos)[0] ?? null} errorCarga={i.error || d.error}
     />
   );
 }

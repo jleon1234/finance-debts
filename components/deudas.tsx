@@ -6,16 +6,17 @@ import { useState, useTransition } from "react";
 import { refrescar } from "@/app/actions";
 import { mesesRestantes, planear, type Deuda, type Estrategia } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
-import type { Ingreso } from "@/lib/ingresos";
-import { aCentavos, dinero } from "@/lib/reparto";
+import type { Pago } from "@/lib/datos";
+import type { Cuenta, Sueldo } from "@/lib/ingresos";
+import { aCentavos, CUENTAS, dinero } from "@/lib/reparto";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 
 type Props = {
   idioma: Idioma;
   usuario: { id: string; correo: string } | null;
   deudas: Deuda[];
-  ultimo: Ingreso | null;
-  pagos: { deuda: string; monto: number; fecha: string }[];
+  ultimo: Sueldo | null;
+  pagos: Pago[];
   errorCarga?: boolean;
 };
 
@@ -24,6 +25,7 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
   const [estrategia, setEstrategia] = useState<Estrategia>("interes");
   const [pctExtra, setPctExtra] = useState(30);
   const [abonos, setAbonos] = useState<Record<string, string>>({});
+  const [origen, setOrigen] = useState<Record<string, Cuenta>>({});
   const [error, setError] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -32,7 +34,7 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
 
   // Lo ya pagado desde la fecha del último sueldo
   const pagado: Record<string, number> = {};
-  if (ultimo) for (const p of pagos) if (p.fecha >= ultimo.fecha) pagado[p.deuda] = (pagado[p.deuda] ?? 0) + p.monto;
+  if (ultimo) for (const p of pagos) if (p.cuenta !== "extra" && p.fecha >= ultimo.fecha) pagado[p.deuda] = (pagado[p.deuda] ?? 0) + p.monto;
 
   const plan = ultimo
     ? planear({ deudas, gastos: ultimo.gastos, gustos: ultimo.gustos, periodo: ultimo.periodo, pctExtra, estrategia, pagado })
@@ -51,14 +53,17 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
     return !error;
   };
 
-  const pagar = (deuda: Deuda, monto: number) => {
+  // "partes" dice de qué cuenta sale cada pedazo del pago
+  const pagar = (deuda: Deuda, monto: number, partes: [Cuenta, number][]) => {
     const valor = Math.min(monto, deuda.saldo);
     if (valor <= 0 || !usuario || !window.confirm(t.confirmarPago(dinero(valor), deuda.nombre))) return;
     void guardar(() =>
-      crearClienteNavegador().from("debt_payments").insert({
-        user_id: usuario.id, debt_id: deuda.id, amount: valor / 100,
-        paid_at: new Date().toLocaleDateString("en-CA"),
-      }),
+      crearClienteNavegador().from("debt_payments").insert(
+        partes.filter(([, v]) => v > 0).map(([account, v]) => ({
+          user_id: usuario.id, debt_id: deuda.id, amount: v / 100, account,
+          paid_at: new Date().toLocaleDateString("en-CA"),
+        })),
+      ),
     ).then((ok) => ok && setAbonos((a) => ({ ...a, [deuda.id]: "" })));
   };
 
@@ -166,7 +171,10 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
                           </p>
                         </div>
                         {l.pendiente > 0 ? (
-                          <button type="button" className="chip" disabled={ocupado} onClick={() => pagar(deudas.find((d) => d.id === l.id)!, l.pendiente)}>
+                          <button type="button" className="chip" disabled={ocupado} onClick={() => {
+                            const deGastos = Math.min(l.pendiente, Math.max(0, l.gastos - l.pagado));
+                            pagar(deudas.find((d) => d.id === l.id)!, l.pendiente, [["gastos", deGastos], ["gustos", l.pendiente - deGastos]]);
+                          }}>
                             {t.marcarPagado(dinero(l.pendiente))}
                           </button>
                         ) : (
@@ -224,11 +232,18 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
                       {d.saldo > 0 && <span className="suave"> · {meses === null ? t.cuotaNoBaja : t.mesesFaltan(meses)}</span>}
                     </p>
                     {d.saldo > 0 && (
-                      <form className="fila abono" onSubmit={(e) => { e.preventDefault(); pagar(d, aCentavos(abonos[d.id] ?? "")); }}>
+                      <form className="fila abono" onSubmit={(e) => {
+                        e.preventDefault();
+                        const valor = Math.min(aCentavos(abonos[d.id] ?? ""), d.saldo);
+                        pagar(d, valor, [[origen[d.id] ?? "gastos", valor]]);
+                      }}>
                         <input
                           inputMode="decimal" placeholder={t.otroMonto} aria-label={`${t.otroMonto}: ${d.nombre}`}
                           value={abonos[d.id] ?? ""} onChange={(e) => setAbonos((a) => ({ ...a, [d.id]: e.target.value }))}
                         />
+                        <select aria-label={`${t.deQueCuenta}: ${d.nombre}`} value={origen[d.id] ?? "gastos"} onChange={(e) => setOrigen((o) => ({ ...o, [d.id]: e.target.value as Cuenta }))}>
+                          {CUENTAS.map((c) => <option key={c.id} value={c.id}>{t.cuentas[c.id].nombre}</option>)}
+                        </select>
                         <button className="chip" disabled={ocupado}>{t.abonar}</button>
                       </form>
                     )}

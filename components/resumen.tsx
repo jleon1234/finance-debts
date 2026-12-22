@@ -4,17 +4,19 @@ import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { refrescar } from "@/app/actions";
-import type { Gasto, Meta } from "@/lib/datos";
+import Registrar from "@/components/registrar";
+import type { Gasto, Meta, Pago } from "@/lib/datos";
 import type { Deuda } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import { porMes, sumar, totalDe, type Ingreso } from "@/lib/ingresos";
 import { CUENTAS, dinero, METODOS, type Metodo } from "@/lib/reparto";
+import { esCuenta, saldos } from "@/lib/saldos";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 
-type Props = { idioma: Idioma; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; errorCarga?: boolean };
+type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; errorCarga?: boolean };
 type Filtro = "mes" | "anio" | "todo";
 
-export default function Resumen({ idioma, ingresos, deudas, gastos = [], metas = [], errorCarga }: Props) {
+export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas, gastos = [], metas = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
   const [filtro, setFiltro] = useState<Filtro>("todo");
   const [hoy, setHoy] = useState("");
@@ -31,14 +33,31 @@ export default function Resumen({ idioma, ingresos, deudas, gastos = [], metas =
   const meses = porMes(vivos);
   const tope = Math.max(1, ...meses.map((m) => m.ahorro + m.emergencia));
 
+  const saldo = saldos(vivos, gastos.filter((g) => !borrados.includes(g.id)), pagos, hoy.slice(0, 7));
+  const avisos = (["gastos", "gustos"] as const).flatMap((id) => {
+    const { entro, salio, queda } = saldo[id];
+    const nombre = t.cuentas[id].nombre;
+    if (queda < 0) return [t.tePasaste(dinero(-queda), nombre)];
+    if (salio > 0 && queda === 0) return [t.sinSaldo(nombre)];
+    return entro > 0 && queda <= entro * 0.2 ? [t.quedaPoco(dinero(queda), nombre)] : [];
+  });
   const debe = deudas.reduce((s, d) => s + d.saldo, 0);
   const pendientes = deudas.filter((d) => d.saldo > 0);
 
   const formatear = (fecha: string, opciones: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(idioma, { ...opciones, timeZone: "UTC" }).format(new Date(fecha));
 
+  const borrarGasto = async (g: Gasto) => {
+    if (!window.confirm(t.confirmarBorrarGasto(g.nombre, dinero(g.monto)))) return;
+    const { error } = await crearClienteNavegador().from("expenses").delete().eq("id", g.id);
+    setErrorBorrar(Boolean(error));
+    if (error) return;
+    setBorrados((b) => [...b, g.id]);
+    void refrescar();
+  };
+
   const borrar = async (i: Ingreso) => {
-    if (!window.confirm(t.confirmarBorrar(dinero(totalDe(i))))) return;
+    if (!window.confirm(t.confirmarBorrar(dinero(totalDe(i))) + (i.deuda ? " " + t.pagoQueda : ""))) return;
     const { error } = await crearClienteNavegador().from("ingresos").delete().eq("id", i.id);
     setErrorBorrar(Boolean(error));
     if (error) return;
@@ -70,7 +89,7 @@ export default function Resumen({ idioma, ingresos, deudas, gastos = [], metas =
       <div className="indicadores">
         <section className="hero">
           <p>{t.llevasGuardado}</p>
-          <p className="gran-total">{dinero(suma.ahorro + suma.emergencia)}</p>
+          <p className="gran-total">{dinero(saldo.ahorro.queda + saldo.emergencia.queda)}</p>
         </section>
         <section className="tarjeta">
           <p className="suave chico">{t.recibido}</p>
@@ -84,14 +103,20 @@ export default function Resumen({ idioma, ingresos, deudas, gastos = [], metas =
         </Link>
       </div>
 
+      {hoy && avisos.map((a) => <p key={a} className="mensaje error" role="alert">{a}</p>)}
+
+      <h2>{t.cuantoQueda}</h2>
       <ul className="totales">
         {CUENTAS.map((c) => (
           <li key={c.id} className="tarjeta cuenta" style={{ "--color": c.color } as React.CSSProperties}>
             <p className="suave chico">{t.cuentas[c.id].nombre}</p>
-            <p className="valor"><strong>{dinero(suma[c.id])}</strong></p>
+            <p className="valor"><strong>{hoy ? dinero(saldo[c.id].queda) : "…"}</strong></p>
+            <p className="suave chico">{t.entroSalio(dinero(saldo[c.id].entro), dinero(saldo[c.id].salio))}</p>
           </li>
         ))}
       </ul>
+
+      <Registrar idioma={idioma} usuario={usuario} deudas={deudas} saldo={saldo} />
 
       <div className="dos-mitades">
             <section className="tarjeta grafico">
@@ -153,10 +178,15 @@ export default function Resumen({ idioma, ingresos, deudas, gastos = [], metas =
                 <section className="tarjeta">
                   <h2>{t.gastosRecientes}</h2>
                   <ul className="historial">
-                    {gastos.slice(0, 6).map((g) => (
+                    {gastos.filter((g) => !borrados.includes(g.id)).slice(0, 8).map((g) => (
                       <li key={g.id}>
-                        <div className="fila entre"><strong>{g.nombre}</strong><span>{dinero(g.monto)}</span></div>
-                        <p className="suave chico">{g.categoria} · {g.fecha}</p>
+                        <div className="fila">
+                          <div className="crece">
+                            <div className="fila entre"><strong>{g.nombre}</strong><span>{dinero(g.monto)}</span></div>
+                            <p className="suave chico">{esCuenta(g.cuenta) && t.cuentas[g.cuenta].nombre} · {g.fecha}</p>
+                          </div>
+                          <button type="button" className="icono" aria-label={t.borrarGasto(g.nombre)} onClick={() => borrarGasto(g)}><Trash2 aria-hidden size={18} /></button>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -176,8 +206,9 @@ export default function Resumen({ idioma, ingresos, deudas, gastos = [], metas =
                         <strong>{dinero(totalDe(i))}</strong>
                         <p className="suave chico">
                           {formatear(i.fecha, { day: "numeric", month: "short", year: "numeric" })} ·{" "}
-                          {i.periodo === "mes" ? t.mensual : t.quincena} ·{" "}
-                          {METODOS[i.metodo as Metodo]?.nombre ?? (i.metodo === "ahorrador" ? t.ahorrador : t.propio)}
+                          {i.periodo === "extra"
+                            ? t.ingresoExtra
+                            : `${i.periodo === "mes" ? t.mensual : t.quincena} · ${METODOS[i.metodo as Metodo]?.nombre ?? (i.metodo === "ahorrador" ? t.ahorrador : t.propio)}`}
                         </p>
                       </div>
                       <button type="button" className="icono" aria-label={t.borrar(dinero(totalDe(i)))} onClick={() => borrar(i)}>
@@ -185,7 +216,8 @@ export default function Resumen({ idioma, ingresos, deudas, gastos = [], metas =
                       </button>
                     </div>
                     <p className="chico detalle-reparto">
-                      {CUENTAS.map((c) => (
+                      {!!i.deuda && <span>{t.aUnaDeuda}: {dinero(i.deuda)}</span>}
+                      {CUENTAS.filter((c) => i[c.id] > 0).map((c) => (
                         <span key={c.id}><i style={{ background: c.color }} />{t.cuentas[c.id].nombre} {dinero(i[c.id])}</span>
                       ))}
                     </p>

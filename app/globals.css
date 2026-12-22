@@ -182,6 +182,10 @@ th:first-child, td:first-child { text-align: left; }
 @media (hover: hover) { button:hover:not(:disabled) { filter: brightness(1.12); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .editar { margin: 10px 0; }
+.nueva select, .abono select { min-width: 0; width: 100%; min-height: 44px; padding: 0 8px; font: inherit; color: inherit; border-radius: 12px; background: #1c2235; border: 1px solid var(--borde); }
+.abono { flex-wrap: wrap; }
+.abono input { flex: 1 1 100px; width: auto; }
+.abono select { flex: 1 1 100px; width: auto; }
 .ayuda { margin: auto; width: min(360px, calc(100vw - 32px)); padding: 18px; border-radius: 20px; border: 1px solid var(--borde); background: #1c2235; color: inherit; font: inherit; }
 .ayuda::backdrop { background: rgba(0,0,0,.6); }
 .ayuda ol { margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }

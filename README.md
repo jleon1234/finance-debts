@@ -41,3 +41,7 @@ CHAT_CORREOS=        # correos que pueden usar el chat, separados por coma
 ```
 
 Cada mensaje gasta créditos de tu cuenta de la API. Sin `CHAT_CORREOS` el chat queda apagado.
+
+## Ingresos extra / Extra income
+
+Antes de publicar esta versión, corre una vez `supabase/extras.sql` en Supabase → SQL Editor.
