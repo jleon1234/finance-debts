@@ -53,3 +53,17 @@ export function mesesRestantes(saldo: number, cuota: number, interesAnual: numbe
   }
   return null;
 }
+
+// Las cuotas de este mes (AAAA-MM) y de qué cuenta alcanza para pagar lo que falta
+export function cuotasDelMes(deudas: Deuda[], pagos: { deuda: string; monto: number; fecha: string }[], mes: string, quedaGastos: number, quedaGustos: number) {
+  const lista = deudas.flatMap((d) => {
+    const pagado = pagos.filter((p) => p.deuda === d.id && p.fecha.startsWith(mes)).reduce((s, p) => s + p.monto, 0);
+    const cuota = Math.min(d.cuota, d.saldo + pagado);
+    return cuota > 0 ? [{ id: d.id, nombre: d.nombre, dia: d.dia, cuota, falta: Math.max(0, cuota - pagado) }] : [];
+  });
+  const total = lista.reduce((s, l) => s + l.cuota, 0);
+  const falta = lista.reduce((s, l) => s + l.falta, 0);
+  const deGastos = Math.min(falta, Math.max(0, quedaGastos));
+  const deGustos = Math.min(falta - deGastos, Math.max(0, quedaGustos));
+  return { lista, total, falta, deGastos, deGustos, sinCubrir: falta - deGastos - deGustos };
+}

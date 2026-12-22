@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { refrescar } from "@/app/actions";
+import { confirmar, toast } from "@/components/avisos";
 import type { Deuda } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import type { Cuenta } from "@/lib/ingresos";
@@ -17,7 +18,6 @@ export default function Registrar({ idioma, usuario, deudas, saldo }: Props) {
   const [tipo, setTipo] = useState<"gasto" | "extra">("gasto");
   const [destino, setDestino] = useState<Destino>("ahorro");
   const [enviando, setEnviando] = useState(false);
-  const [aviso, setAviso] = useState<{ texto: string; mal?: boolean } | null>(null);
   const activas = deudas.filter((d) => d.saldo > 0);
 
   const guardar = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -34,20 +34,20 @@ export default function Registrar({ idioma, usuario, deudas, saldo }: Props) {
     if (tipo === "gasto") {
       const cuenta = campo("cuenta") as Cuenta;
       const falta = centavos - saldo[cuenta].queda;
-      if (falta > 0 && !window.confirm(t.tePasas(dinero(falta), t.cuentas[cuenta].nombre))) return;
+      if (falta > 0 && !(await confirmar(t.tePasas(dinero(falta), t.cuentas[cuenta].nombre), t.siAnotar))) return;
       accion = () => anotarGasto(db, usuario, { nombre: campo("nombre"), cuenta, centavos, fecha });
     } else {
       const deuda = activas.find((d) => d.id === campo("deuda"));
       if (destino === "deuda" && !deuda) return;
-      if (deuda && destino === "deuda" && centavos > deuda.saldo) return setAviso({ texto: t.masQueSaldo(dinero(deuda.saldo)), mal: true });
+      if (deuda && destino === "deuda" && centavos > deuda.saldo) return toast(t.masQueSaldo(dinero(deuda.saldo)), true);
       accion = () => anotarExtra(db, usuario, { centavos, destino, deuda: deuda?.id, fecha });
     }
 
     setEnviando(true);
     const { error } = await accion();
     setEnviando(false);
-    setAviso(error ? { texto: t.errorCambio, mal: true } : { texto: t.anotado });
-    if (error) return;
+    if (error) return toast(t.errorCambio, true);
+    toast(t.anotado);
     formulario.reset();
     void refrescar();
   };
@@ -56,7 +56,7 @@ export default function Registrar({ idioma, usuario, deudas, saldo }: Props) {
     <form className="tarjeta nueva" onSubmit={guardar}>
       <div className="segmentos compacto" role="group" aria-label={t.queAnotar}>
         {(["gasto", "extra"] as const).map((x) => (
-          <button type="button" key={x} aria-pressed={tipo === x} onClick={() => { setTipo(x); setAviso(null); }}>
+          <button type="button" key={x} aria-pressed={tipo === x} onClick={() => setTipo(x)}>
             {x === "gasto" ? t.anotarGasto : t.ingresoExtra}
           </button>
         ))}
@@ -86,7 +86,6 @@ export default function Registrar({ idioma, usuario, deudas, saldo }: Props) {
         </label>
       )}
       <button className="principal" disabled={!usuario || enviando}>{t.anotar}</button>
-      {aviso && <p className={`mensaje ${aviso.mal ? "error" : "ok"}`} role="status">{aviso.texto}</p>}
       {!usuario && <p className="suave chico">{t.demoNoGuarda}</p>}
     </form>
   );

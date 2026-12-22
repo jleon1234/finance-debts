@@ -4,6 +4,7 @@ import { Check, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { refrescar } from "@/app/actions";
+import { confirmar, toast } from "@/components/avisos";
 import { mesesRestantes, planear, type Deuda, type Estrategia } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import type { Pago } from "@/lib/datos";
@@ -26,7 +27,6 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
   const [pctExtra, setPctExtra] = useState(30);
   const [abonos, setAbonos] = useState<Record<string, string>>({});
   const [origen, setOrigen] = useState<Record<string, Cuenta>>({});
-  const [error, setError] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [recargando, iniciarRecarga] = useTransition();
@@ -44,19 +44,19 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
   const total = activas.reduce((s, d) => s + d.saldo, 0);
 
   // Ejecuta un cambio en la base y vuelve a leer los datos
-  const guardar = async (accion: () => PromiseLike<{ error: unknown }>) => {
+  const guardar = async (accion: () => PromiseLike<{ error: unknown }>, listo: string) => {
     setEnviando(true);
     const { error } = await accion();
-    setError(Boolean(error));
+    toast(error ? t.errorCambio : listo, Boolean(error));
     if (!error) iniciarRecarga(() => refrescar());
     setEnviando(false);
     return !error;
   };
 
   // "partes" dice de qué cuenta sale cada pedazo del pago
-  const pagar = (deuda: Deuda, monto: number, partes: [Cuenta, number][]) => {
+  const pagar = async (deuda: Deuda, monto: number, partes: [Cuenta, number][]) => {
     const valor = Math.min(monto, deuda.saldo);
-    if (valor <= 0 || !usuario || !window.confirm(t.confirmarPago(dinero(valor), deuda.nombre))) return;
+    if (valor <= 0 || !usuario || !(await confirmar(t.confirmarPago(dinero(valor), deuda.nombre), t.siPagar))) return;
     void guardar(() =>
       crearClienteNavegador().from("debt_payments").insert(
         partes.filter(([, v]) => v > 0).map(([account, v]) => ({
@@ -64,12 +64,13 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
           paid_at: new Date().toLocaleDateString("en-CA"),
         })),
       ),
+      t.pagoAnotado,
     ).then((ok) => ok && setAbonos((a) => ({ ...a, [deuda.id]: "" })));
   };
 
-  const borrar = (deuda: Deuda) => {
-    if (!window.confirm(t.confirmarBorrarDeuda(deuda.nombre))) return;
-    void guardar(() => crearClienteNavegador().from("debts").delete().eq("id", deuda.id));
+  const borrar = async (deuda: Deuda) => {
+    if (!(await confirmar(t.confirmarBorrarDeuda(deuda.nombre), t.siBorrar, true))) return;
+    void guardar(() => crearClienteNavegador().from("debts").delete().eq("id", deuda.id), t.borrado);
   };
 
   const leer = (formulario: HTMLFormElement) => {
@@ -107,7 +108,7 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
             .update({ ...fila, original_balance: Math.max(d.saldo, deuda.original + d.saldo - deuda.saldo) / 100 })
             .eq("id", deuda.id)
         : supabase.from("debts").insert({ ...fila, user_id: usuario!.id, original_balance: d.saldo / 100 });
-    });
+    }, deuda ? t.cambiosGuardados : t.deudaAgregada);
 
   const agregar = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -127,7 +128,6 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
   return (
     <div className="vista">
       {errorCarga && <p className="mensaje error" role="alert">{t.errorDeudas}</p>}
-      {error && <p className="mensaje error" role="alert">{t.errorCambio}</p>}
 
       <h1>{t.deudas}</h1>
 

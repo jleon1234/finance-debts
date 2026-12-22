@@ -65,3 +65,23 @@ export async function leerMetas() {
     error: Boolean(error),
   };
 }
+
+// pagado: fechas de los gastos anotados para ese pago fijo
+export type Fijo = { id: string; nombre: string; monto: number; dia: number | null; cuenta: "gastos" | "gustos"; pagado: string[] };
+
+// fijos es null mientras no se haya corrido supabase/fijos.sql: la app sigue funcionando sin esa sección
+export async function leerFijos() {
+  const supabase = await crearClienteServidor();
+  const [fijos, gastos] = await Promise.all([
+    supabase.from("pagos_fijos").select("id, nombre, monto, dia, cuenta").order("dia").order("creado"),
+    supabase.from("expenses").select("fijo, spent_at").not("fijo", "is", null),
+  ]);
+  if (fijos.error?.code === "PGRST205" || fijos.error?.code === "42P01") return { fijos: null, error: false };
+  return {
+    fijos: (fijos.data ?? []).map((f): Fijo => ({
+      id: f.id, nombre: f.nombre, monto: Number(f.monto), dia: f.dia, cuenta: f.cuenta,
+      pagado: (gastos.data ?? []).filter((g) => g.fijo === f.id).map((g) => g.spent_at),
+    })),
+    error: Boolean(fijos.error || gastos.error),
+  };
+}

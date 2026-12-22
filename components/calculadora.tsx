@@ -3,6 +3,8 @@
 import { Gamepad2, Minus, PiggyBank, Plus, ShieldCheck, ShoppingBasket } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { refrescar } from "@/app/actions";
+import { toast } from "@/components/avisos";
+import Explicar from "@/components/explicar";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import { aCentavos, CUENTAS, dinero, limitar, METODOS, repartir, type Estado, type Metodo } from "@/lib/reparto";
 import { crearClienteNavegador } from "@/lib/supabase/client";
@@ -18,7 +20,6 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
   const cambiado = useRef(false);
   const pendiente = useRef<Estado | null>(null);
   const [fecha, setFecha] = useState("");
-  const [aviso, setAviso] = useState<"" | "sueldoGuardado" | "errorSueldo">("");
   const [guardandoSueldo, setGuardandoSueldo] = useState(false);
 
   // La fecha de hoy según el dispositivo
@@ -51,7 +52,6 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
 
   const cambiar = (parcial: Partial<Estado>) => {
     cambiado.current = true;
-    setAviso("");
     setEstado((e) => ({ ...e, ...parcial }));
   };
 
@@ -75,9 +75,9 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
       .from("ingresos")
       .insert({ fecha, periodo: estado.periodo, metodo: estado.metodo, gastos, gustos, ahorro, emergencia });
     setGuardandoSueldo(false);
-    if (error) return setAviso("errorSueldo");
+    if (error) return toast(t.errorSueldo, true);
     cambiar({ monto: "" }); // evita guardar dos veces el mismo pago
-    setAviso("sueldoGuardado");
+    toast(t.sueldoGuardado);
     void refrescar();
   };
 
@@ -146,8 +146,7 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
             <button type="button" className="principal" disabled={!usuario || !listo || guardandoSueldo} onClick={guardarSueldo}>
               {guardandoSueldo ? t.guardando : t.guardarSueldo}
             </button>
-            {!usuario ? <p className="suave chico">{t.demoNoGuarda}</p> : !listo && !aviso && <p className="suave chico">{t.paraGuardar}</p>}
-            {aviso && <p className={`mensaje ${aviso === "errorSueldo" ? "error" : "ok"}`} role="status">{t[aviso]}</p>}
+            {!usuario ? <p className="suave chico">{t.demoNoGuarda}</p> : !listo && <p className="suave chico">{t.paraGuardar}</p>}
           </section>
         </div>
 
@@ -160,7 +159,7 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
                 <div className="fila">
                   <div className="ficha"><Icono aria-hidden size={22} /></div>
                   <div className="crece">
-                    <h2>{texto.nombre}</h2>
+                    <h2><Explicar idioma={idioma} cuenta={c.id} /></h2>
                     <p className="suave chico">{texto.detalle}</p>
                   </div>
                   <div className="valor">

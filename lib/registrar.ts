@@ -5,8 +5,8 @@ import { CUENTAS, limpiar, METODOS, repartir } from "./reparto";
 
 export type Destino = Cuenta | "repartido" | "deuda";
 
-export async function anotarGasto(db: SupabaseClient, usuario: string, g: { nombre: string; cuenta: Cuenta; centavos: number; fecha: string }) {
-  return db.from("expenses").insert({ user_id: usuario, name: g.nombre, category: g.cuenta, amount: g.centavos / 100, spent_at: g.fecha });
+export async function anotarGasto(db: SupabaseClient, usuario: string, g: { nombre: string; cuenta: Cuenta; centavos: number; fecha: string; fijo?: string }) {
+  return db.from("expenses").insert({ user_id: usuario, name: g.nombre, category: g.cuenta, amount: g.centavos / 100, spent_at: g.fecha, ...(g.fijo && { fijo: g.fijo }) });
 }
 
 export async function anotarExtra(

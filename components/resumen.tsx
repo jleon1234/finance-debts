@@ -4,8 +4,13 @@ import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { refrescar } from "@/app/actions";
+import { confirmar, toast } from "@/components/avisos";
+import Cuotas from "@/components/cuotas";
+import Explicar from "@/components/explicar";
+import Fijos, { pagadoEn } from "@/components/fijos";
+import Metas from "@/components/metas";
 import Registrar from "@/components/registrar";
-import type { Gasto, Meta, Pago } from "@/lib/datos";
+import type { Fijo, Gasto, Meta, Pago } from "@/lib/datos";
 import type { Deuda } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import { porMes, sumar, totalDe, type Ingreso } from "@/lib/ingresos";
@@ -13,15 +18,14 @@ import { CUENTAS, dinero, METODOS, type Metodo } from "@/lib/reparto";
 import { esCuenta, saldos } from "@/lib/saldos";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 
-type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; errorCarga?: boolean };
+type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; fijos?: Fijo[] | null; errorCarga?: boolean };
 type Filtro = "mes" | "anio" | "todo";
 
-export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas, gastos = [], metas = [], errorCarga }: Props) {
+export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas, gastos = [], metas = [], fijos = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
   const [filtro, setFiltro] = useState<Filtro>("todo");
   const [hoy, setHoy] = useState("");
   const [borrados, setBorrados] = useState<string[]>([]);
-  const [errorBorrar, setErrorBorrar] = useState(false);
 
   // La fecha se toma en el dispositivo, no en el servidor (otra zona horaria)
   useEffect(() => setHoy(new Date().toLocaleDateString("en-CA")), []);
@@ -41,6 +45,11 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas,
     if (salio > 0 && queda === 0) return [t.sinSaldo(nombre)];
     return entro > 0 && queda <= entro * 0.2 ? [t.quedaPoco(dinero(queda), nombre)] : [];
   });
+  const vivas = metas.filter((m) => !borrados.includes(m.id));
+  const apartado = vivas.reduce((s, m) => s + m.guardado, 0);
+  // Los pagos fijos que faltan este mes ya están comprometidos
+  const porPagar = (cuenta: Fijo["cuenta"]) =>
+    (fijos ?? []).filter((f) => f.cuenta === cuenta && !pagadoEn(f, hoy.slice(0, 7))).reduce((s, f) => s + f.monto, 0);
   const debe = deudas.reduce((s, d) => s + d.saldo, 0);
   const pendientes = deudas.filter((d) => d.saldo > 0);
 
@@ -48,20 +57,20 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas,
     new Intl.DateTimeFormat(idioma, { ...opciones, timeZone: "UTC" }).format(new Date(fecha));
 
   const borrarGasto = async (g: Gasto) => {
-    if (!window.confirm(t.confirmarBorrarGasto(g.nombre, dinero(g.monto)))) return;
+    if (!(await confirmar(t.confirmarBorrarGasto(g.nombre, dinero(g.monto)), t.siBorrar, true))) return;
     const { error } = await crearClienteNavegador().from("expenses").delete().eq("id", g.id);
-    setErrorBorrar(Boolean(error));
-    if (error) return;
+    if (error) return toast(t.errorBorrar, true);
     setBorrados((b) => [...b, g.id]);
+    toast(t.borrado);
     void refrescar();
   };
 
   const borrar = async (i: Ingreso) => {
-    if (!window.confirm(t.confirmarBorrar(dinero(totalDe(i))) + (i.deuda ? " " + t.pagoQueda : ""))) return;
+    if (!(await confirmar(t.confirmarBorrar(dinero(totalDe(i))) + (i.deuda ? " " + t.pagoQueda : ""), t.siBorrar, true))) return;
     const { error } = await crearClienteNavegador().from("ingresos").delete().eq("id", i.id);
-    setErrorBorrar(Boolean(error));
-    if (error) return;
+    if (error) return toast(t.errorBorrar, true);
     setBorrados((b) => [...b, i.id]);
+    toast(t.borrado);
     void refrescar();
   };
 
@@ -77,7 +86,6 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas,
       </div>
 
       {errorCarga && <p className="mensaje error" role="alert">{t.errorHistorial}</p>}
-      {errorBorrar && <p className="mensaje error" role="alert">{t.errorBorrar}</p>}
 
       {!errorCarga && vivos.length === 0 && (
         <section className="tarjeta vacio">
@@ -105,18 +113,26 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas,
 
       {hoy && avisos.map((a) => <p key={a} className="mensaje error" role="alert">{a}</p>)}
 
+      {hoy && <Cuotas idioma={idioma} deudas={deudas} pagos={pagos} mes={hoy.slice(0, 7)} gastos={saldo.gastos.queda - porPagar("gastos")} gustos={saldo.gustos.queda - porPagar("gustos")} fijos={porPagar("gastos")} sinSueldo={saldo.gastos.entro === 0} />}
+
+      {fijos && <Fijos idioma={idioma} usuario={usuario} fijos={fijos} saldo={saldo} hoy={hoy} />}
+
       <h2>{t.cuantoQueda}</h2>
       <ul className="totales">
         {CUENTAS.map((c) => (
           <li key={c.id} className="tarjeta cuenta" style={{ "--color": c.color } as React.CSSProperties}>
-            <p className="suave chico">{t.cuentas[c.id].nombre}</p>
+            <p className="suave chico"><Explicar idioma={idioma} cuenta={c.id} /></p>
             <p className="valor"><strong>{hoy ? dinero(saldo[c.id].queda) : "…"}</strong></p>
             <p className="suave chico">{t.entroSalio(dinero(saldo[c.id].entro), dinero(saldo[c.id].salio))}</p>
+            {c.id === "ahorro" && apartado > 0 && <p className="suave chico">{t.enMetas(dinero(apartado))}</p>}
           </li>
         ))}
       </ul>
 
-      <Registrar idioma={idioma} usuario={usuario} deudas={deudas} saldo={saldo} />
+      <div className="dos-mitades">
+        <Registrar idioma={idioma} usuario={usuario} deudas={deudas} saldo={saldo} />
+        <Metas idioma={idioma} usuario={usuario} metas={vivas} ahorro={saldo.ahorro.queda} hoy={hoy} />
+      </div>
 
       <div className="dos-mitades">
             <section className="tarjeta grafico">
@@ -159,22 +175,7 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas,
             </section>
           </div>
 
-          {(metas.length > 0 || gastos.length > 0) && (
-            <div className="dos-mitades">
-              {metas.length > 0 && (
-                <section className="tarjeta">
-                  <h2>{t.misMetas}</h2>
-                  <ul className="historial">
-                    {metas.map((m) => (
-                      <li key={m.id}>
-                        <div className="fila entre"><strong>{m.nombre}</strong><span>{dinero(m.objetivo)}</span></div>
-                        {m.fecha && <p className="suave chico">{t.paraFecha(m.fecha)}</p>}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {gastos.length > 0 && (
+          {gastos.length > 0 && (
                 <section className="tarjeta">
                   <h2>{t.gastosRecientes}</h2>
                   <ul className="historial">
@@ -191,8 +192,6 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas,
                     ))}
                   </ul>
                 </section>
-              )}
-            </div>
           )}
 
           <section className="tarjeta">

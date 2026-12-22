@@ -1,3 +1,4 @@
+import Avisos from "@/components/avisos";
 import Chat from "@/components/chat";
 import Navegacion from "@/components/navegacion";
 import { leerIdioma } from "@/lib/i18n-server";
@@ -10,6 +11,7 @@ export default async function MarcoApp({ children }: { children: React.ReactNode
       <Navegacion idioma={idioma} correo={usuario ? usuario.correo : null} />
       <main className="contenido">{children}</main>
       <Chat idioma={idioma} />
+      <Avisos idioma={idioma} />
     </div>
   );
 }
