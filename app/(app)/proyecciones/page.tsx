@@ -8,5 +8,5 @@ export default async function PaginaProyecciones() {
   if (!usuario) return <Proyecciones idioma={idioma} ingresos={[]} deudas={[]} />;
 
   const [i, d, g] = await Promise.all([leerIngresos(), leerDeudas(), leerGastos()]);
-  return <Proyecciones idioma={idioma} ingresos={i.ingresos} deudas={d.deudas} gastos={g.gastos} pagos={d.pagos} errorCarga={i.error || d.error || g.error} />;
+  return <Proyecciones idioma={idioma} ingresos={i.ingresos} deudas={d.deudas.filter((x) => !x.pausada)} gastos={g.gastos} pagos={d.pagos} errorCarga={i.error || d.error || g.error} />;
 }

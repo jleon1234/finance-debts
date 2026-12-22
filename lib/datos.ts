@@ -20,7 +20,7 @@ export async function leerDeudas() {
   const supabase = await crearClienteServidor();
   const [deudas, pagos] = await Promise.all([
     supabase.from("debts")
-      .select("id, name, original_balance, current_balance, monthly_payment, annual_interest_rate, due_day, creditors(name)")
+      .select("id, name, original_balance, current_balance, monthly_payment, annual_interest_rate, due_day, status, creditors(name)")
       .order("created_at"),
     supabase.from("debt_payments").select("debt_id, amount, paid_at, account"),
   ]);
@@ -34,6 +34,7 @@ export async function leerDeudas() {
       cuota: centavos(d.monthly_payment),
       interes: Number(d.annual_interest_rate),
       dia: d.due_day,
+      pausada: d.status === "paused",
     })),
     pagos: (pagos.data ?? []).map((p): Pago => ({ deuda: p.debt_id, monto: centavos(p.amount), fecha: p.paid_at, cuenta: p.account })),
     error: Boolean(deudas.error || pagos.error),

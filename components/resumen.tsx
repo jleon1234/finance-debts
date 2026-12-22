@@ -21,7 +21,7 @@ import { crearClienteNavegador } from "@/lib/supabase/client";
 type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; fijos?: Fijo[] | null; errorCarga?: boolean };
 type Filtro = "mes" | "anio" | "todo";
 
-export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas, gastos = [], metas = [], fijos = [], errorCarga }: Props) {
+export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas: todas, gastos = [], metas = [], fijos = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
   const [filtro, setFiltro] = useState<Filtro>("todo");
   const [hoy, setHoy] = useState("");
@@ -30,6 +30,7 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas,
   // La fecha se toma en el dispositivo, no en el servidor (otra zona horaria)
   useEffect(() => setHoy(new Date().toLocaleDateString("en-CA")), []);
 
+  const deudas = todas.filter((d) => !d.pausada); // las pausadas no cuentan en el Inicio
   const vivos = ingresos.filter((i) => !borrados.includes(i.id));
   const prefijo = filtro === "mes" ? hoy.slice(0, 7) : filtro === "anio" ? hoy.slice(0, 4) : "";
   const visibles = vivos.filter((i) => i.fecha.startsWith(prefijo));

@@ -1,5 +1,5 @@
 // Todos los montos en centavos
-export type Deuda = { id: string; nombre: string; acreedor: string; original: number; saldo: number; cuota: number; interes: number; dia: number | null };
+export type Deuda = { id: string; nombre: string; acreedor: string; original: number; saldo: number; cuota: number; interes: number; dia: number | null; pausada?: boolean };
 export type Estrategia = "interes" | "pequena";
 
 export type Linea = { id: string; gastos: number; gustos: number; extra: number; total: number; pagado: number; pendiente: number };

@@ -37,10 +37,11 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
   if (ultimo) for (const p of pagos) if (p.cuenta !== "extra" && p.fecha >= ultimo.fecha) pagado[p.deuda] = (pagado[p.deuda] ?? 0) + p.monto;
 
   const plan = ultimo
-    ? planear({ deudas, gastos: ultimo.gastos, gustos: ultimo.gustos, periodo: ultimo.periodo, pctExtra, estrategia, pagado })
+    ? planear({ deudas: deudas.filter((d) => !d.pausada), gastos: ultimo.gastos, gustos: ultimo.gustos, periodo: ultimo.periodo, pctExtra, estrategia, pagado })
     : null;
   const nombre = (id: string) => deudas.find((d) => d.id === id)?.nombre ?? "";
-  const activas = deudas.filter((d) => d.saldo > 0);
+  const activas = deudas.filter((d) => d.saldo > 0 && !d.pausada);
+  const enPausa = deudas.filter((d) => d.pausada).reduce((s, d) => s + d.saldo, 0);
   const total = activas.reduce((s, d) => s + d.saldo, 0);
 
   // Ejecuta un cambio en la base y vuelve a leer los datos
@@ -67,6 +68,9 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
       t.pagoAnotado,
     ).then((ok) => ok && setAbonos((a) => ({ ...a, [deuda.id]: "" })));
   };
+
+  const pausar = (deuda: Deuda, pausada: boolean) =>
+    void guardar(() => crearClienteNavegador().from("debts").update({ status: pausada ? "paused" : "active" }).eq("id", deuda.id), pausada ? t.deudaPausada : t.deudaActivada);
 
   const borrar = async (deuda: Deuda) => {
     if (!(await confirmar(t.confirmarBorrarDeuda(deuda.nombre), t.siBorrar, true))) return;
@@ -135,6 +139,7 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
         <p>{t.debesEnTotal}</p>
         <p className="gran-total">{dinero(total)}</p>
         <p className="chico">{t.cuantasDeudas(activas.length)}</p>
+        {enPausa > 0 && <p>{t.pausadoAparte(dinero(enPausa))}</p>}
       </section>
 
       <div className="columnas">
@@ -223,6 +228,12 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
                         <button className="principal" disabled={!usuario || ocupado}>{t.guardarCambios}</button>
                         <button type="button" className="chip" onClick={() => setEditando(null)}>{t.cancelar}</button>
                       </form>
+                    )}
+                    {d.saldo > 0 && (
+                      <label className="pausa">
+                        <input type="checkbox" checked={Boolean(d.pausada)} disabled={!usuario || ocupado} onChange={(e) => pausar(d, e.target.checked)} />
+                        {t.enPausa}
+                      </label>
                     )}
                     <div className="avance" role="progressbar" aria-label={d.nombre} aria-valuenow={Math.round(avance)} aria-valuemin={0} aria-valuemax={100}>
                       <span style={{ width: `${avance}%` }} />
