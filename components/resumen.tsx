@@ -2,20 +2,20 @@
 
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import Cabecera from "@/components/cabecera";
+import { refrescar } from "@/app/actions";
+import type { Gasto, Meta } from "@/lib/datos";
+import type { Deuda } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import { porMes, sumar, totalDe, type Ingreso } from "@/lib/ingresos";
 import { CUENTAS, dinero, METODOS, type Metodo } from "@/lib/reparto";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 
-type Props = { idioma: Idioma; correo: string | null; ingresos: Ingreso[]; errorCarga?: boolean };
+type Props = { idioma: Idioma; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; errorCarga?: boolean };
 type Filtro = "mes" | "anio" | "todo";
 
-export default function Resumen({ idioma, correo, ingresos, errorCarga }: Props) {
+export default function Resumen({ idioma, ingresos, deudas, gastos = [], metas = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
-  const router = useRouter();
   const [filtro, setFiltro] = useState<Filtro>("todo");
   const [hoy, setHoy] = useState("");
   const [borrados, setBorrados] = useState<string[]>([]);
@@ -31,6 +31,9 @@ export default function Resumen({ idioma, correo, ingresos, errorCarga }: Props)
   const meses = porMes(vivos);
   const tope = Math.max(1, ...meses.map((m) => m.ahorro + m.emergencia));
 
+  const debe = deudas.reduce((s, d) => s + d.saldo, 0);
+  const pendientes = deudas.filter((d) => d.saldo > 0);
+
   const formatear = (fecha: string, opciones: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(idioma, { ...opciones, timeZone: "UTC" }).format(new Date(fecha));
 
@@ -40,45 +43,57 @@ export default function Resumen({ idioma, correo, ingresos, errorCarga }: Props)
     setErrorBorrar(Boolean(error));
     if (error) return;
     setBorrados((b) => [...b, i.id]);
-    router.refresh();
+    void refrescar();
   };
 
   return (
-    <main className="pagina app">
-      <Cabecera idioma={idioma} correo={correo} />
+    <div className="vista">
+      <div className="titulo-vista">
+        <h1>{t.resumen}</h1>
+        <div className="segmentos compacto" role="group" aria-label={t.periodoVista}>
+          {(["mes", "anio", "todo"] as const).map((f) => (
+            <button type="button" key={f} aria-pressed={filtro === f} onClick={() => setFiltro(f)}>{t.filtros[f]}</button>
+          ))}
+        </div>
+      </div>
 
       {errorCarga && <p className="mensaje error" role="alert">{t.errorHistorial}</p>}
       {errorBorrar && <p className="mensaje error" role="alert">{t.errorBorrar}</p>}
 
-      {!errorCarga && vivos.length === 0 ? (
+      {!errorCarga && vivos.length === 0 && (
         <section className="tarjeta vacio">
           <p>{t.sinRegistros}</p>
-          <Link href="/" className="principal">{t.guardarPrimero}</Link>
+          <Link href="/repartir" className="principal">{t.guardarPrimero}</Link>
         </section>
-      ) : vivos.length > 0 && (
-        <>
-          <div className="segmentos" role="group" aria-label={t.periodoVista}>
-            {(["mes", "anio", "todo"] as const).map((f) => (
-              <button type="button" key={f} aria-pressed={filtro === f} onClick={() => setFiltro(f)}>{t.filtros[f]}</button>
-            ))}
-          </div>
+      )}
 
-          <section className="hero">
-            <p>{t.llevasGuardado}</p>
-            <p className="gran-total">{dinero(suma.ahorro + suma.emergencia)}</p>
-            <p className="chico">{t.deRecibido(dinero(totalDe(suma)), visibles.length)}</p>
-          </section>
+      <div className="indicadores">
+        <section className="hero">
+          <p>{t.llevasGuardado}</p>
+          <p className="gran-total">{dinero(suma.ahorro + suma.emergencia)}</p>
+        </section>
+        <section className="tarjeta">
+          <p className="suave chico">{t.recibido}</p>
+          <p className="cifra">{dinero(totalDe(suma))}</p>
+          <p className="suave chico">{t.pagos(visibles.length)}</p>
+        </section>
+        <Link href="/deudas" className="tarjeta enlace">
+          <p className="suave chico">{t.debesEnTotal}</p>
+          <p className="cifra">{dinero(debe)}</p>
+          <p className="suave chico">{t.cuantasDeudas(pendientes.length)}</p>
+        </Link>
+      </div>
 
-          <ul className="totales">
-            {CUENTAS.map((c) => (
-              <li key={c.id} className="tarjeta cuenta" style={{ "--color": c.color } as React.CSSProperties}>
-                <p className="suave chico">{t.cuentas[c.id].nombre}</p>
-                <p className="valor"><strong>{dinero(suma[c.id])}</strong></p>
-              </li>
-            ))}
-          </ul>
+      <ul className="totales">
+        {CUENTAS.map((c) => (
+          <li key={c.id} className="tarjeta cuenta" style={{ "--color": c.color } as React.CSSProperties}>
+            <p className="suave chico">{t.cuentas[c.id].nombre}</p>
+            <p className="valor"><strong>{dinero(suma[c.id])}</strong></p>
+          </li>
+        ))}
+      </ul>
 
-          <div className="columnas">
+      <div className="dos-mitades">
             <section className="tarjeta grafico">
               <h2>{t.ahorroPorMes}</h2>
               <p className="leyenda chico">
@@ -104,6 +119,53 @@ export default function Resumen({ idioma, correo, ingresos, errorCarga }: Props)
             </section>
 
             <section className="tarjeta">
+              <h2>{t.misDeudas}</h2>
+              {pendientes.length === 0 && <p className="suave">{t.sinDeudas} <Link href="/deudas">{t.agregarDeuda}</Link></p>}
+              <ul className="historial">
+                {pendientes.map((d) => (
+                  <li key={d.id}>
+                    <div className="fila entre"><strong>{d.nombre}</strong><span>{dinero(d.saldo)}</span></div>
+                    <div className="avance" aria-hidden>
+                      <span style={{ width: `${d.original ? Math.max(0, (1 - d.saldo / d.original) * 100) : 0}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+
+          {(metas.length > 0 || gastos.length > 0) && (
+            <div className="dos-mitades">
+              {metas.length > 0 && (
+                <section className="tarjeta">
+                  <h2>{t.misMetas}</h2>
+                  <ul className="historial">
+                    {metas.map((m) => (
+                      <li key={m.id}>
+                        <div className="fila entre"><strong>{m.nombre}</strong><span>{dinero(m.objetivo)}</span></div>
+                        {m.fecha && <p className="suave chico">{t.paraFecha(m.fecha)}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {gastos.length > 0 && (
+                <section className="tarjeta">
+                  <h2>{t.gastosRecientes}</h2>
+                  <ul className="historial">
+                    {gastos.slice(0, 6).map((g) => (
+                      <li key={g.id}>
+                        <div className="fila entre"><strong>{g.nombre}</strong><span>{dinero(g.monto)}</span></div>
+                        <p className="suave chico">{g.categoria} · {g.fecha}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          )}
+
+          <section className="tarjeta">
               <h2>{t.historial}</h2>
               {visibles.length === 0 && <p className="suave">{t.sinEnPeriodo}</p>}
               <ul className="historial">
@@ -130,10 +192,7 @@ export default function Resumen({ idioma, correo, ingresos, errorCarga }: Props)
                   </li>
                 ))}
               </ul>
-            </section>
-          </div>
-        </>
-      )}
-    </main>
+          </section>
+    </div>
   );
 }

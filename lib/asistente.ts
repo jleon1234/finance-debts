@@ -1,0 +1,125 @@
+import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
+import { leerDeudas, leerGastos, leerIngresos, leerMetas } from "./datos";
+import { TEXTOS, type Idioma } from "./i18n";
+import { CUENTAS, dinero, limpiar, METODOS, repartir } from "./reparto";
+import type { crearClienteServidor } from "./supabase/server";
+
+export type Hecho = string;
+type Contexto = {
+  supabase: Awaited<ReturnType<typeof crearClienteServidor>>;
+  usuario: string; hoy: string; idioma: Idioma; hechos: Hecho[];
+};
+
+const centavos = (n: number) => Math.round(n * 100);
+const monto = z.number().positive().max(100_000_000).describe("Monto en dólares, por ejemplo 25.5");
+const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("AAAA-MM-DD; si no se dice, es hoy");
+
+export async function instrucciones({ hoy, idioma }: Contexto) {
+  const [i, d, g, m] = await Promise.all([leerIngresos(), leerDeudas(), leerGastos(), leerMetas()]);
+  const datos = {
+    sueldos_recientes: i.ingresos.slice(0, 8),
+    deudas: d.deudas,
+    gastos_recientes: g.gastos,
+    metas: m.metas,
+    lectura_incompleta: i.error || d.error || g.error || m.error,
+  };
+  return `Eres el asistente de Reparte, una app de finanzas personales. Responde en ${idioma === "es" ? "español sencillo" : "English"}, en pocas líneas y sin formato markdown.
+
+Puedes guardar datos con las herramientas. Guarda solo lo que la persona pida guardar o diga que ya hizo. Si falta un dato necesario (como el monto o cuál deuda), pregúntalo en vez de inventarlo. "Voy a gastar X" es una consulta: dile si le alcanza mirando la cuenta Gustos (o Gastos si es algo necesario) del último sueldo, restando los gastos registrados desde esa fecha, y pregunta si quiere anotarlo. No puedes borrar ni editar; para eso están las pantallas de la app. No mueves dinero real: solo anotas.
+
+Para recomendar una meta de ahorro usa su promedio de sueldos, lo que ya guarda y sus deudas (conviene un fondo de emergencia de 3 a 6 meses de gastos, y pagar primero las deudas con interés alto). Di una cifra y un plazo concretos, explica en una frase por qué, y aclara que es una estimación y no asesoría profesional.
+
+Hoy es ${hoy}. Datos actuales de la persona, con los montos en centavos (100 = $1):
+${JSON.stringify(datos)}`;
+}
+
+export function herramientas({ supabase, usuario, hoy, idioma, hechos }: Contexto) {
+  const t = TEXTOS[idioma];
+  const anotar = (error: { message: string } | null, hecho: string) => {
+    if (error) throw new Error(`No se guardó: ${error.message}`);
+    hechos.push(hecho);
+    return `Guardado: ${hecho}`;
+  };
+
+  return [
+    betaZodTool({
+      name: "agregar_deuda",
+      description: "Anota una deuda nueva.",
+      inputSchema: z.object({
+        nombre: z.string().min(1).max(80),
+        acreedor: z.string().max(80).optional(),
+        saldo: monto,
+        cuota_mensual: z.number().min(0).optional(),
+        interes_anual: z.number().min(0).max(500).optional(),
+        dia_pago: z.number().int().min(1).max(31).optional(),
+      }),
+      run: async (e) => {
+        let creditor_id: string | null = null;
+        if (e.acreedor) {
+          const { data, error } = await supabase.from("creditors")
+            .upsert({ user_id: usuario, name: e.acreedor }, { onConflict: "user_id,name" })
+            .select("id").single();
+          if (error) throw new Error(`No se guardó: ${error.message}`);
+          creditor_id = data.id;
+        }
+        const { error } = await supabase.from("debts").insert({
+          user_id: usuario, creditor_id, name: e.nombre,
+          original_balance: e.saldo, current_balance: e.saldo,
+          monthly_payment: e.cuota_mensual ?? 0, annual_interest_rate: e.interes_anual ?? 0, due_day: e.dia_pago ?? null,
+        });
+        return anotar(error, t.hechoDeuda(e.nombre, dinero(centavos(e.saldo))));
+      },
+    }),
+    betaZodTool({
+      name: "registrar_pago",
+      description: "Anota un pago ya hecho a una deuda existente. Usa el id de la deuda.",
+      inputSchema: z.object({ deuda_id: z.string(), monto, fecha }),
+      run: async (e) => {
+        // Solo deudas propias; el saldo se lee de nuevo por si ya hubo otro pago
+        const { deudas } = await leerDeudas();
+        const deuda = deudas.find((d) => d.id === e.deuda_id);
+        if (!deuda) throw new Error("Esa deuda no existe.");
+        if (centavos(e.monto) > deuda.saldo) throw new Error(`El pago supera el saldo (${dinero(deuda.saldo)}). Pregunta antes de anotar.`);
+        const { error } = await supabase.from("debt_payments")
+          .insert({ user_id: usuario, debt_id: deuda.id, amount: e.monto, paid_at: e.fecha ?? hoy });
+        return anotar(error, t.hechoPago(dinero(centavos(e.monto)), deuda.nombre));
+      },
+    }),
+    betaZodTool({
+      name: "registrar_gasto",
+      description: "Anota un gasto que la persona ya hizo o pidió anotar.",
+      inputSchema: z.object({ nombre: z.string().min(1).max(80), categoria: z.string().min(1).max(40), monto, fecha }),
+      run: async (e) => {
+        const { error } = await supabase.from("expenses")
+          .insert({ user_id: usuario, name: e.nombre, category: e.categoria, amount: e.monto, spent_at: e.fecha ?? hoy });
+        return anotar(error, t.hechoGasto(dinero(centavos(e.monto)), e.nombre));
+      },
+    }),
+    betaZodTool({
+      name: "crear_meta",
+      description: "Crea una meta de ahorro cuando la persona la acepte o la pida.",
+      inputSchema: z.object({ nombre: z.string().min(1).max(80), objetivo: monto, fecha_objetivo: fecha }),
+      run: async (e) => {
+        const { error } = await supabase.from("savings_goals")
+          .insert({ user_id: usuario, name: e.nombre, target_amount: e.objetivo, target_date: e.fecha_objetivo ?? null });
+        return anotar(error, t.hechoMeta(e.nombre, dinero(centavos(e.objetivo))));
+      },
+    }),
+    betaZodTool({
+      name: "guardar_sueldo",
+      description: "Guarda un sueldo o quincena recibido, repartido con el método que la persona usa.",
+      inputSchema: z.object({ monto, periodo: z.enum(["quincena", "mes"]), fecha }),
+      run: async (e) => {
+        const { data } = await supabase.from("preferencias").select("datos").eq("user_id", usuario).maybeSingle();
+        const estado = limpiar(data?.datos);
+        const partes = repartir(centavos(e.monto), METODOS[estado.metodo].pct ?? estado.propio);
+        const { error } = await supabase.from("ingresos").insert({
+          fecha: e.fecha ?? hoy, periodo: e.periodo, metodo: estado.metodo,
+          ...Object.fromEntries(CUENTAS.map((c, n) => [c.id, partes[n]])),
+        });
+        return anotar(error, t.hechoSueldo(dinero(centavos(e.monto))));
+      },
+    }),
+  ];
+}

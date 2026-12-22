@@ -30,3 +30,14 @@ Publica la app (por ejemplo en Vercel, con las dos variables de `.env.local`) y 
 - **Android (Chrome):** menú ⋮ → Instalar app.
 
 La versión anterior de una sola página quedó en `index.html`.
+
+## Chat con Claude / Claude chat
+
+Agrega dos variables en `.env.local` y en Render → Environment (nunca en `.env.example` ni con `NEXT_PUBLIC_`):
+
+```
+ANTHROPIC_API_KEY=   # https://platform.claude.com
+CHAT_CORREOS=        # correos que pueden usar el chat, separados por coma
+```
+
+Cada mensaje gasta créditos de tu cuenta de la API. Sin `CHAT_CORREOS` el chat queda apagado.

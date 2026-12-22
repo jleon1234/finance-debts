@@ -21,7 +21,8 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data } = await supabase.auth.getClaims(); // también renueva la sesión si venció
+  const user = data?.claims;
 
   const redirigir = !user && !publica ? "/login" : user && ruta === "/login" ? "/" : null;
   if (!redirigir) return respuesta;

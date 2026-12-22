@@ -1,0 +1,65 @@
+import type { Deuda } from "./deudas";
+import type { Ingreso } from "./ingresos";
+import { crearClienteServidor } from "./supabase/server";
+
+export type Pago = { deuda: string; monto: number; fecha: string };
+const centavos = (n: unknown) => Math.round(Number(n) * 100);
+
+export async function leerIngresos() {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase
+    .from("ingresos")
+    .select("id, fecha, periodo, metodo, gastos, gustos, ahorro, emergencia")
+    .order("fecha", { ascending: false })
+    .order("creado", { ascending: false });
+  return { ingresos: (data ?? []) as Ingreso[], error: Boolean(error) };
+}
+
+export async function leerDeudas() {
+  const supabase = await crearClienteServidor();
+  const [deudas, pagos] = await Promise.all([
+    supabase.from("debts")
+      .select("id, name, original_balance, current_balance, monthly_payment, annual_interest_rate, due_day, creditors(name)")
+      .order("created_at"),
+    supabase.from("debt_payments").select("debt_id, amount, paid_at"),
+  ]);
+  return {
+    deudas: (deudas.data ?? []).map((d): Deuda => ({
+      id: d.id,
+      nombre: d.name,
+      acreedor: (d.creditors as unknown as { name: string } | null)?.name ?? "",
+      original: centavos(d.original_balance),
+      saldo: centavos(d.current_balance),
+      cuota: centavos(d.monthly_payment),
+      interes: Number(d.annual_interest_rate),
+      dia: d.due_day,
+    })),
+    pagos: (pagos.data ?? []).map((p): Pago => ({ deuda: p.debt_id, monto: centavos(p.amount), fecha: p.paid_at })),
+    error: Boolean(deudas.error || pagos.error),
+  };
+}
+
+export type Gasto = { id: string; nombre: string; categoria: string; monto: number; fecha: string };
+export type Meta = { id: string; nombre: string; objetivo: number; guardado: number; fecha: string | null };
+
+export async function leerGastos() {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.from("expenses")
+    .select("id, name, category, amount, spent_at").order("spent_at", { ascending: false }).limit(30);
+  return {
+    gastos: (data ?? []).map((g): Gasto => ({ id: g.id, nombre: g.name, categoria: g.category, monto: centavos(g.amount), fecha: g.spent_at })),
+    error: Boolean(error),
+  };
+}
+
+export async function leerMetas() {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.from("savings_goals")
+    .select("id, name, target_amount, saved_amount, target_date").eq("status", "active").order("created_at");
+  return {
+    metas: (data ?? []).map((m): Meta => ({
+      id: m.id, nombre: m.name, objetivo: centavos(m.target_amount), guardado: centavos(m.saved_amount), fecha: m.target_date,
+    })),
+    error: Boolean(error),
+  };
+}

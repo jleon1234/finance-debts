@@ -2,7 +2,7 @@
 
 import { Gamepad2, Minus, PiggyBank, Plus, ShieldCheck, ShoppingBasket } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import Cabecera from "@/components/cabecera";
+import { refrescar } from "@/app/actions";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import { aCentavos, CUENTAS, dinero, limitar, METODOS, repartir, type Estado, type Metodo } from "@/lib/reparto";
 import { crearClienteNavegador } from "@/lib/supabase/client";
@@ -29,7 +29,7 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
     if (pendiente.current && usuario && !errorCarga) {
       void crearClienteNavegador().from("preferencias")
         .upsert({ user_id: usuario.id, datos: pendiente.current, actualizado: new Date().toISOString() })
-        .then();
+        .then(() => refrescar());
     }
   }, [usuario, errorCarga]);
 
@@ -44,6 +44,7 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
         .from("preferencias")
         .upsert({ user_id: usuario.id, datos: estado, actualizado: new Date().toISOString() });
       setGuardado(error ? "errorGuardar" : "guardado");
+      if (!error) void refrescar();
     }, 700);
     return () => clearTimeout(espera);
   }, [estado, usuario, errorCarga]);
@@ -77,6 +78,7 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
     if (error) return setAviso("errorSueldo");
     cambiar({ monto: "" }); // evita guardar dos veces el mismo pago
     setAviso("sueldoGuardado");
+    void refrescar();
   };
 
   // Franjas del círculo, cada una con el color de su cuenta
@@ -90,9 +92,7 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
   const circulo = `conic-gradient(${franjas.join(", ")}, rgba(255,255,255,.1) ${inicio}% 100%)`;
 
   return (
-    <main className="pagina app">
-      <Cabecera idioma={idioma} correo={usuario ? usuario.correo : null} />
-
+    <div className="vista">
       {errorCarga && (
         <p className="mensaje error" role="alert">
           {t.errorCarga}
@@ -188,6 +188,6 @@ export default function Calculadora({ idioma, usuario, inicial, errorCarga }: Pr
       </div>
 
       <p className="suave chico centro" role="status">{guardado && t[guardado]}</p>
-    </main>
+    </div>
   );
 }
