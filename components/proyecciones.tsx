@@ -5,13 +5,13 @@ import type { Deuda } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import type { Gasto, Pago } from "@/lib/datos";
 import type { Ingreso } from "@/lib/ingresos";
-import { saldos } from "@/lib/saldos";
+import { saldos, type Traspaso } from "@/lib/saldos";
 import { promedios, proyectar } from "@/lib/proyecciones";
 import { aCentavos, dinero, limitar } from "@/lib/reparto";
 
-type Props = { idioma: Idioma; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; pagos?: Pago[]; errorCarga?: boolean };
+type Props = { idioma: Idioma; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; pagos?: Pago[]; traspasos?: Traspaso[]; errorCarga?: boolean };
 
-export default function Proyecciones({ idioma, ingresos, deudas, gastos = [], pagos = [], errorCarga }: Props) {
+export default function Proyecciones({ idioma, ingresos, deudas, gastos = [], pagos = [], traspasos = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
   const base = promedios(ingresos);
   const [ingreso, setIngreso] = useState(base.ingresoMensual ? String(base.ingresoMensual / 100) : "");
@@ -22,7 +22,7 @@ export default function Proyecciones({ idioma, ingresos, deudas, gastos = [], pa
   const [hoy, setHoy] = useState<Date | null>(null);
   useEffect(() => setHoy(new Date()), []);
 
-  const hay = saldos(ingresos, gastos, pagos, "");
+  const hay = saldos(ingresos, gastos, pagos, "", traspasos);
   const { puntos, libreEn } = proyectar({
     guardado: Math.max(0, hay.ahorro.queda + hay.emergencia.queda), ingresoMensual: aCentavos(ingreso),
     pctAhorro: pct, deudas, extra: aCentavos(extra), meses,

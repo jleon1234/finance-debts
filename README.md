@@ -44,4 +44,4 @@ Cada mensaje gasta créditos de tu cuenta de la API. Sin `CHAT_CORREOS` el chat 
 
 ## Ingresos extra / Extra income
 
-Antes de publicar esta versión, corre una vez `supabase/extras.sql` y `supabase/fijos.sql` en Supabase → SQL Editor.
+Antes de publicar esta versión, corre una vez `supabase/extras.sql` `supabase/fijos.sql` y `supabase/traspasos.sql` en Supabase → SQL Editor.

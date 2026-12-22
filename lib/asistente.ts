@@ -1,6 +1,6 @@
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { leerDeudas, leerFijos, leerGastos, leerIngresos, leerMetas } from "./datos";
+import { leerDeudas, leerFijos, leerGastos, leerIngresos, leerMetas, leerTraspasos } from "./datos";
 import { TEXTOS, type Idioma } from "./i18n";
 import { sueldos } from "./ingresos";
 import { anotarExtra, anotarGasto } from "./registrar";
@@ -20,9 +20,9 @@ const cuenta = z.enum(["gastos", "gustos", "ahorro", "emergencia"]).describe("Cu
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("AAAA-MM-DD; si no se dice, es hoy");
 
 export async function instrucciones({ hoy, idioma }: Contexto) {
-  const [i, d, g, m, f] = await Promise.all([leerIngresos(), leerDeudas(), leerGastos(), leerMetas(), leerFijos()]);
+  const [i, d, g, m, f, p] = await Promise.all([leerIngresos(), leerDeudas(), leerGastos(), leerMetas(), leerFijos(), leerTraspasos()]);
   const datos = {
-    te_queda: saldos(i.ingresos, g.gastos, d.pagos, hoy.slice(0, 7)),
+    te_queda: saldos(i.ingresos, g.gastos, d.pagos, hoy.slice(0, 7), p.traspasos ?? []),
     sueldos_recientes: sueldos(i.ingresos).slice(0, 8),
     extras_recientes: i.ingresos.filter((x) => x.periodo === "extra").slice(0, 5),
     deudas: d.deudas,
@@ -33,7 +33,7 @@ export async function instrucciones({ hoy, idioma }: Contexto) {
   };
   return `Eres el asistente de Reparte, una app de finanzas personales. Responde en ${idioma === "es" ? "español sencillo" : "English"}, en pocas líneas y sin formato markdown.
 
-Puedes guardar datos con las herramientas. Guarda solo lo que la persona pida guardar o diga que ya hizo. Si falta un dato necesario (como el monto o cuál deuda), pregúntalo en vez de inventarlo. "Voy a gastar X" es una consulta: dile si le alcanza mirando te_queda (Gustos, o Gastos si es algo necesario) y pregunta si quiere anotarlo. te_queda ya descuenta gastos y pagos: en gastos y gustos es de este mes, en ahorro y emergencia es lo acumulado. Si en una cuenta queda poco, nada o está en negativo, avísalo claro, por ejemplo "ya no puedes gastar más en Gustos este mes". Si falta saber de qué cuenta salió un gasto o a dónde va un ingreso extra, pregunta. No puedes borrar ni editar; para eso están las pantallas de la app. No mueves dinero real: solo anotas.
+Puedes guardar datos con las herramientas. Guarda solo lo que la persona pida guardar o diga que ya hizo. Si falta un dato necesario (como el monto o cuál deuda), pregúntalo en vez de inventarlo. "Voy a gastar X" es una consulta: dile si le alcanza mirando te_queda (Gustos, o Gastos si es algo necesario) y pregunta si quiere anotarlo. te_queda ya descuenta gastos y pagos: en gastos y gustos es de este mes, en ahorro y emergencia es lo acumulado. Si en una cuenta queda poco, nada o está en negativo, avísalo claro, por ejemplo "ya no puedes gastar más en Gustos este mes". Si falta saber de qué cuenta salió un gasto o a dónde va un ingreso extra, pregunta. Pasar plata de una cuenta a otra se hace en el Inicio, en "Pasar plata". No puedes borrar ni editar; para eso están las pantallas de la app. No mueves dinero real: solo anotas.
 
 pagos_fijos son los pagos de cada mes; los que no están pagados este mes todavía van a salir de su cuenta, así que no cuentes esa plata como libre. Se agregan y se marcan como pagados en el Inicio de la app, no con tus herramientas. Las deudas con pausada=true no se están pagando: no las incluyas en cuotas, planes ni totales salvo que pregunten por ellas. Las metas son cosas que quiere comprar y salen de la cuenta Ahorro (nunca de Emergencia); "guardado" en cada meta es lo ya apartado de Ahorro, así que no está libre. Apartar o marcar como comprada se hace en el Inicio de la app. Para recomendar una meta de ahorro usa su promedio de sueldos, lo que ya guarda y sus deudas (conviene un fondo de emergencia de 3 a 6 meses de gastos, y pagar primero las deudas con interés alto). Di una cifra y un plazo concretos, explica en una frase por qué, y aclara que es una estimación y no asesoría profesional.
 

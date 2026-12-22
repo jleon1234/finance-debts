@@ -15,13 +15,13 @@ import type { Deuda } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import { porMes, sumar, totalDe, type Ingreso } from "@/lib/ingresos";
 import { CUENTAS, dinero, METODOS, type Metodo } from "@/lib/reparto";
-import { esCuenta, saldos } from "@/lib/saldos";
+import { esCuenta, saldos, type Traspaso } from "@/lib/saldos";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 
-type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; fijos?: Fijo[] | null; errorCarga?: boolean };
+type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; fijos?: Fijo[] | null; traspasos?: Traspaso[] | null; errorCarga?: boolean };
 type Filtro = "mes" | "anio" | "todo";
 
-export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas: todas, gastos = [], metas = [], fijos = [], errorCarga }: Props) {
+export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas: todas, gastos = [], metas = [], fijos = [], traspasos = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
   const [filtro, setFiltro] = useState<Filtro>("todo");
   const [hoy, setHoy] = useState("");
@@ -38,7 +38,7 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
   const meses = porMes(vivos);
   const tope = Math.max(1, ...meses.map((m) => m.ahorro + m.emergencia));
 
-  const saldo = saldos(vivos, gastos.filter((g) => !borrados.includes(g.id)), pagos, hoy.slice(0, 7));
+  const saldo = saldos(vivos, gastos.filter((g) => !borrados.includes(g.id)), pagos, hoy.slice(0, 7), traspasos ?? []);
   const avisos = (["gastos", "gustos"] as const).flatMap((id) => {
     const { entro, salio, queda } = saldo[id];
     const nombre = t.cuentas[id].nombre;
@@ -131,7 +131,7 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
       </ul>
 
       <div className="dos-mitades">
-        <Registrar idioma={idioma} usuario={usuario} deudas={deudas} saldo={saldo} />
+        <Registrar idioma={idioma} usuario={usuario} deudas={deudas} saldo={saldo} conTraspasos={traspasos !== null} />
         <Metas idioma={idioma} usuario={usuario} metas={vivas} ahorro={saldo.ahorro.queda} hoy={hoy} />
       </div>
 

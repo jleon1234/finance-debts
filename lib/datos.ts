@@ -1,6 +1,6 @@
 import type { Deuda } from "./deudas";
 import type { Ingreso } from "./ingresos";
-import { esCuenta } from "./saldos";
+import { esCuenta, type Traspaso } from "./saldos";
 import { crearClienteServidor } from "./supabase/server";
 
 export type Pago = { deuda: string; monto: number; fecha: string; cuenta: string };
@@ -85,4 +85,12 @@ export async function leerFijos() {
     })),
     error: Boolean(fijos.error || gastos.error),
   };
+}
+
+// null mientras no se haya corrido supabase/traspasos.sql
+export async function leerTraspasos() {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.from("traspasos").select("de, a, monto, fecha");
+  if (error?.code === "PGRST205" || error?.code === "42P01") return { traspasos: null, error: false };
+  return { traspasos: (data ?? []).map((x) => ({ ...x, monto: Number(x.monto) }) as Traspaso), error: Boolean(error) };
 }
