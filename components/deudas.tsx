@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Trash2 } from "lucide-react";
+import { Check, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { refrescar } from "@/app/actions";
@@ -25,6 +25,7 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
   const [pctExtra, setPctExtra] = useState(30);
   const [abonos, setAbonos] = useState<Record<string, string>>({});
   const [error, setError] = useState(false);
+  const [editando, setEditando] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [recargando, iniciarRecarga] = useTransition();
   const ocupado = enviando || recargando; // evita pagar dos veces antes de que llegue el saldo nuevo
@@ -66,33 +67,56 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
     void guardar(() => crearClienteNavegador().from("debts").delete().eq("id", deuda.id));
   };
 
-  const agregar = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!usuario) return;
-    const formulario = e.currentTarget;
-    const campo = (n: string) => String(new FormData(formulario).get(n) ?? "").trim();
-    const saldo = aCentavos(campo("saldo")) / 100;
-    if (!campo("nombre") || saldo <= 0) return;
+  const leer = (formulario: HTMLFormElement) => {
+    const datos = new FormData(formulario);
+    const campo = (n: string) => String(datos.get(n) ?? "").trim();
+    return {
+      nombre: campo("nombre"),
+      acreedor: campo("acreedor"),
+      saldo: aCentavos(campo("saldo")),
+      cuota: aCentavos(campo("cuota")) / 100,
+      interes: Math.max(0, Number(campo("interes").replace(",", ".")) || 0),
+      dia: Number(campo("dia")) || null,
+    };
+  };
 
-    const ok = await guardar(async () => {
+  // Crea (sin "deuda") o actualiza una deuda
+  const escribir = (d: ReturnType<typeof leer>, deuda?: Deuda) =>
+    guardar(async () => {
       const supabase = crearClienteNavegador();
       let creditor_id: string | null = null;
-      if (campo("acreedor")) {
+      if (d.acreedor) {
         const { data, error } = await supabase.from("creditors")
-          .upsert({ user_id: usuario.id, name: campo("acreedor") }, { onConflict: "user_id,name" })
+          .upsert({ user_id: usuario!.id, name: d.acreedor }, { onConflict: "user_id,name" })
           .select("id").single();
         if (error) return { error };
         creditor_id = data.id;
       }
-      return supabase.from("debts").insert({
-        user_id: usuario.id, creditor_id, name: campo("nombre"),
-        original_balance: saldo, current_balance: saldo,
-        monthly_payment: aCentavos(campo("cuota")) / 100,
-        annual_interest_rate: Math.max(0, Number(campo("interes").replace(",", ".")) || 0),
-        due_day: Number(campo("dia")) || null,
-      });
+      const fila = {
+        creditor_id, name: d.nombre, current_balance: d.saldo / 100,
+        monthly_payment: d.cuota, annual_interest_rate: d.interes, due_day: d.dia,
+      };
+      // Corregir el saldo conserva lo que ya se había pagado
+      return deuda
+        ? supabase.from("debts")
+            .update({ ...fila, original_balance: Math.max(d.saldo, deuda.original + d.saldo - deuda.saldo) / 100 })
+            .eq("id", deuda.id)
+        : supabase.from("debts").insert({ ...fila, user_id: usuario!.id, original_balance: d.saldo / 100 });
     });
-    if (ok) formulario.reset();
+
+  const agregar = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formulario = e.currentTarget;
+    const datos = leer(formulario);
+    if (!usuario || !datos.nombre || datos.saldo <= 0) return;
+    if (await escribir(datos)) formulario.reset();
+  };
+
+  const cambiar = async (e: React.FormEvent<HTMLFormElement>, deuda: Deuda) => {
+    e.preventDefault();
+    const datos = leer(e.currentTarget);
+    if (!usuario || !datos.nombre) return;
+    if (await escribir(datos, deuda)) setEditando(null);
   };
 
   return (
@@ -178,10 +202,20 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
                             .filter(Boolean).join(" · ")}
                         </p>
                       </div>
+                      <button type="button" className="icono" aria-expanded={editando === d.id} aria-label={t.editarDeuda(d.nombre)} onClick={() => setEditando(editando === d.id ? null : d.id)}>
+                        <Pencil aria-hidden size={18} />
+                      </button>
                       <button type="button" className="icono" disabled={ocupado} aria-label={t.borrarDeuda(d.nombre)} onClick={() => borrar(d)}>
                         <Trash2 aria-hidden size={18} />
                       </button>
                     </div>
+                    {editando === d.id && (
+                      <form className="nueva editar" onSubmit={(e) => void cambiar(e, d)}>
+                        <Campos t={t} deuda={d} />
+                        <button className="principal" disabled={!usuario || ocupado}>{t.guardarCambios}</button>
+                        <button type="button" className="chip" onClick={() => setEditando(null)}>{t.cancelar}</button>
+                      </form>
+                    )}
                     <div className="avance" role="progressbar" aria-label={d.nombre} aria-valuenow={Math.round(avance)} aria-valuemin={0} aria-valuemax={100}>
                       <span style={{ width: `${avance}%` }} />
                     </div>
@@ -206,19 +240,27 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
 
           <form className="tarjeta nueva" onSubmit={agregar}>
             <h2>{t.nuevaDeuda}</h2>
-            <label>{t.nombreDeuda}<input name="nombre" required maxLength={80} placeholder={t.ejemploDeuda} /></label>
-            <label>{t.acreedor}<input name="acreedor" maxLength={80} /></label>
-            <div className="dos">
-              <label>{t.cuantoDebes}<input name="saldo" inputMode="decimal" required /></label>
-              <label>{t.cuotaMensual}<input name="cuota" inputMode="decimal" required /></label>
-              <label>{t.interesOpcional}<input name="interes" inputMode="decimal" /></label>
-              <label>{t.diaPago}<input name="dia" type="number" min={1} max={31} /></label>
-            </div>
+            <Campos t={t} />
             <button className="principal" disabled={!usuario || ocupado}>{t.agregarDeuda}</button>
             {!usuario && <p className="suave chico">{t.demoNoGuarda}</p>}
           </form>
         </div>
       </div>
     </div>
+  );
+}
+
+function Campos({ t, deuda }: { t: (typeof TEXTOS)[Idioma]; deuda?: Deuda }) {
+  return (
+    <>
+      <label>{t.nombreDeuda}<input name="nombre" required maxLength={80} placeholder={t.ejemploDeuda} defaultValue={deuda?.nombre} /></label>
+      <label>{t.acreedor}<input name="acreedor" maxLength={80} defaultValue={deuda?.acreedor} /></label>
+      <div className="dos">
+        <label>{deuda ? t.saldoActual : t.cuantoDebes}<input name="saldo" inputMode="decimal" required defaultValue={deuda && deuda.saldo / 100} /></label>
+        <label>{t.cuotaMensual}<input name="cuota" inputMode="decimal" required defaultValue={deuda && deuda.cuota / 100} /></label>
+        <label>{t.interesOpcional}<input name="interes" inputMode="decimal" defaultValue={deuda?.interes || undefined} /></label>
+        <label>{t.diaPago}<input name="dia" type="number" min={1} max={31} defaultValue={deuda?.dia ?? undefined} /></label>
+      </div>
+    </>
   );
 }

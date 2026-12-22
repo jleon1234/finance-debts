@@ -4,6 +4,7 @@ import { ChartLine, CreditCard, LayoutDashboard, LogOut, PiggyBank, Split } from
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { salir } from "@/app/login/actions";
+import Instalar from "@/components/instalar";
 import SelectorIdioma from "@/components/selector-idioma";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 
@@ -42,6 +43,7 @@ export default function Navegacion({ idioma, correo }: { idioma: Idioma; correo:
         ))}
       </nav>
       <div className="acciones">
+        <Instalar idioma={idioma} />
         <SelectorIdioma idioma={idioma} />
         {correo !== null && (
           <form action={salir}>

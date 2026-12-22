@@ -1,4 +1,5 @@
 import { PiggyBank } from "lucide-react";
+import Instalar from "@/components/instalar";
 import SelectorIdioma from "@/components/selector-idioma";
 import { TEXTOS } from "@/lib/i18n";
 import { leerIdioma } from "@/lib/i18n-server";
@@ -10,7 +11,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const t = TEXTOS[idioma];
   return (
     <main className="pagina centrada">
-      <div className="esquina"><SelectorIdioma idioma={idioma} /></div>
+      <div className="esquina fila"><Instalar idioma={idioma} /><SelectorIdioma idioma={idioma} /></div>
       <div className="logo grande"><PiggyBank aria-hidden size={36} /></div>
       <h1 className="titulo">Reparte</h1>
       <p className="suave">{t.lema}</p>

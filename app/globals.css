@@ -181,3 +181,8 @@ th:first-child, td:first-child { text-align: left; }
 }
 @media (hover: hover) { button:hover:not(:disabled) { filter: brightness(1.12); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.editar { margin: 10px 0; }
+.ayuda { margin: auto; width: min(360px, calc(100vw - 32px)); padding: 18px; border-radius: 20px; border: 1px solid var(--borde); background: #1c2235; color: inherit; font: inherit; }
+.ayuda::backdrop { background: rgba(0,0,0,.6); }
+.ayuda ol { margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.editar .chip { background: var(--vidrio); border: 1px solid var(--borde); }
