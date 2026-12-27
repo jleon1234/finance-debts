@@ -83,6 +83,8 @@ export default function Fijos({ idioma, usuario, fijos, saldo, hoy }: Props) {
         ))}
       </ul>
 
+      <details className="agregar">
+        <summary>+ {t.agregarFijo}</summary>
       <form className="nueva" onSubmit={crear}>
         <label>{t.nombreFijo}<input name="nombre" required maxLength={80} placeholder={t.ejemploFijo} /></label>
         <div className="dos">
@@ -98,6 +100,7 @@ export default function Fijos({ idioma, usuario, fijos, saldo, hoy }: Props) {
         </label>
         <button className="principal" disabled={!usuario || ocupado}>{t.agregarFijo}</button>
       </form>
+      </details>
     </section>
   );
 }

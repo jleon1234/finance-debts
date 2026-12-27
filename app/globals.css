@@ -250,3 +250,20 @@ th:first-child, td:first-child { text-align: left; }
 .vista > :nth-child(n+5) { animation-delay: .24s; }
 @keyframes aparecer { from { transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { .vista > *, .hero, .nivel span { animation: none; } }
+
+/* Más aire: nada pegado */
+.vista { gap: 26px; padding-bottom: calc(230px + env(safe-area-inset-bottom)); }
+.tarjeta, .hero { padding: 20px; }
+.totales, .dos-mitades { gap: 18px; }
+.plan, .nueva { gap: 14px; }
+.historial { gap: 16px; margin-top: 12px; }
+.historial li { padding-top: 14px; }
+.vista > h2 { margin-bottom: -10px; }
+.agregar summary, .plegado > summary { list-style: none; display: flex; align-items: center; justify-content: center; min-height: 48px; cursor: pointer; font-weight: 700; }
+.agregar summary::-webkit-details-marker, .plegado > summary::-webkit-details-marker { display: none; }
+.agregar summary { border: 1px dashed rgba(255,255,255,.3); border-radius: 14px; }
+.agregar[open] summary { margin-bottom: 14px; }
+.plegado { padding-block: 8px; }
+.plegado > summary::after { content: "▾"; margin-left: 8px; }
+.plegado[open] > summary::after { content: "▴"; }
+@media (min-width: 900px) { .vista { padding-bottom: 110px; } }

@@ -107,6 +107,8 @@ export default function Metas({ idioma, usuario, metas, ahorro, hoy }: Props) {
         ))}
       </ul>
 
+      <details className="agregar">
+        <summary>+ {t.agregarMeta}</summary>
       <form className="nueva" onSubmit={crear}>
         <label>{t.queQuieres}<input name="nombre" required maxLength={80} placeholder={t.ejemploMeta} /></label>
         <div className="dos">
@@ -115,6 +117,7 @@ export default function Metas({ idioma, usuario, metas, ahorro, hoy }: Props) {
         </div>
         <button className="principal" disabled={!usuario || ocupado}>{t.agregarMeta}</button>
       </form>
+      </details>
     </section>
   );
 }

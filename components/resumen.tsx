@@ -5,24 +5,21 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { refrescar } from "@/app/actions";
 import { confirmar, toast } from "@/components/avisos";
-import Cuotas from "@/components/cuotas";
 import Explicar from "@/components/explicar";
-import Fijos, { pagadoEn } from "@/components/fijos";
+import Fijos from "@/components/fijos";
 import Metas from "@/components/metas";
-import Registrar from "@/components/registrar";
 import type { Fijo, Gasto, Meta, Pago } from "@/lib/datos";
-import type { Deuda } from "@/lib/deudas";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
 import { porMes, sumar, totalDe, type Ingreso } from "@/lib/ingresos";
 import { CUENTAS, dinero, METODOS, type Metodo } from "@/lib/reparto";
 import { esCuenta, saldos, type Traspaso } from "@/lib/saldos";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 
-type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; fijos?: Fijo[] | null; traspasos?: Traspaso[] | null; errorCarga?: boolean };
+type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; gastos?: Gasto[]; metas?: Meta[]; fijos?: Fijo[] | null; traspasos?: Traspaso[] | null; errorCarga?: boolean };
 type Filtro = "mes" | "anio" | "todo";
 const ICONOS = { gastos: ShoppingBasket, gustos: Gamepad2, ahorro: PiggyBank, emergencia: ShieldCheck };
 
-export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas: todas, gastos = [], metas = [], fijos = [], traspasos = [], errorCarga }: Props) {
+export default function Resumen({ idioma, usuario, pagos = [], ingresos, gastos = [], metas = [], fijos = [], traspasos = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
   const [filtro, setFiltro] = useState<Filtro>("todo");
   const [hoy, setHoy] = useState("");
@@ -31,7 +28,6 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
   // La fecha se toma en el dispositivo, no en el servidor (otra zona horaria)
   useEffect(() => setHoy(new Date().toLocaleDateString("en-CA")), []);
 
-  const deudas = todas.filter((d) => !d.pausada); // las pausadas no cuentan en el Inicio
   const vivos = ingresos.filter((i) => !borrados.includes(i.id));
   const prefijo = filtro === "mes" ? hoy.slice(0, 7) : filtro === "anio" ? hoy.slice(0, 4) : "";
   const visibles = vivos.filter((i) => i.fecha.startsWith(prefijo));
@@ -49,12 +45,6 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
   });
   const vivas = metas.filter((m) => !borrados.includes(m.id));
   const apartado = vivas.reduce((s, m) => s + m.guardado, 0);
-  // Los pagos fijos que faltan este mes ya están comprometidos
-  const porPagar = (cuenta: Fijo["cuenta"]) =>
-    (fijos ?? []).filter((f) => f.cuenta === cuenta && !pagadoEn(f, hoy.slice(0, 7))).reduce((s, f) => s + f.monto, 0);
-  const debe = deudas.reduce((s, d) => s + d.saldo, 0);
-  const pendientes = deudas.filter((d) => d.saldo > 0);
-
   const formatear = (fecha: string, opciones: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(idioma, { ...opciones, timeZone: "UTC" }).format(new Date(fecha));
 
@@ -96,23 +86,12 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
         </section>
       )}
 
-      <div className="indicadores">
-        <section className="hero">
+      <section className="hero">
           <p>{t.llevasGuardado}</p>
           <p className="gran-total">{dinero(saldo.ahorro.queda + saldo.emergencia.queda)}</p>
           <PiggyBank className="hero-dibujo" aria-hidden size={120} strokeWidth={1.4} />
-        </section>
-        <section className="tarjeta">
-          <p className="suave chico">{t.recibido}</p>
-          <p className="cifra">{dinero(totalDe(suma))}</p>
-          <p className="suave chico">{t.pagos(visibles.length)}</p>
-        </section>
-        <Link href="/deudas" className="tarjeta enlace">
-          <p className="suave chico">{t.debesEnTotal}</p>
-          <p className="cifra">{dinero(debe)}</p>
-          <p className="suave chico">{t.cuantasDeudas(pendientes.length)}</p>
-        </Link>
-      </div>
+          <p className="chico">{t.recibido}: {dinero(totalDe(suma))} · {t.pagos(visibles.length)}</p>
+      </section>
 
       {hoy && avisos.map((a) => <p key={a} className="mensaje error" role="alert">{a}</p>)}
 
@@ -137,12 +116,8 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
         })}
       </ul>
 
-      {hoy && <Cuotas idioma={idioma} deudas={deudas} pagos={pagos} mes={hoy.slice(0, 7)} gastos={saldo.gastos.queda - porPagar("gastos")} gustos={saldo.gustos.queda - porPagar("gustos")} fijos={porPagar("gastos")} sinSueldo={saldo.gastos.entro === 0} />}
-
-      {fijos && <Fijos idioma={idioma} usuario={usuario} fijos={fijos} saldo={saldo} hoy={hoy} />}
-
       <div className="dos-mitades">
-        <Registrar idioma={idioma} usuario={usuario} deudas={deudas} saldo={saldo} conTraspasos={traspasos !== null} />
+        {fijos && <Fijos idioma={idioma} usuario={usuario} fijos={fijos} saldo={saldo} hoy={hoy} />}
         <Metas idioma={idioma} usuario={usuario} metas={vivas} ahorro={saldo.ahorro.queda} hoy={hoy} />
       </div>
 
@@ -171,27 +146,11 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
               </ul>
             </section>
 
-            <section className="tarjeta">
-              <h2>{t.misDeudas}</h2>
-              {pendientes.length === 0 && <p className="suave">{t.sinDeudas} <Link href="/deudas">{t.agregarDeuda}</Link></p>}
-              <ul className="historial">
-                {pendientes.map((d) => (
-                  <li key={d.id}>
-                    <div className="fila entre"><strong>{d.nombre}</strong><span>{dinero(d.saldo)}</span></div>
-                    <div className="avance" aria-hidden>
-                      <span style={{ width: `${d.original ? Math.max(0, (1 - d.saldo / d.original) * 100) : 0}%` }} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </div>
-
           {gastos.length > 0 && (
                 <section className="tarjeta">
                   <h2>{t.gastosRecientes}</h2>
                   <ul className="historial">
-                    {gastos.filter((g) => !borrados.includes(g.id)).slice(0, 8).map((g) => (
+                    {gastos.filter((g) => !borrados.includes(g.id)).slice(0, 5).map((g) => (
                       <li key={g.id}>
                         <div className="fila">
                           <div className="crece">
@@ -205,9 +164,10 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
                   </ul>
                 </section>
           )}
+      </div>
 
-          <section className="tarjeta">
-              <h2>{t.historial}</h2>
+          <details className="tarjeta plegado">
+              <summary>{t.historial}</summary>
               {visibles.length === 0 && <p className="suave">{t.sinEnPeriodo}</p>}
               <ul className="historial">
                 {visibles.map((i) => (
@@ -235,7 +195,7 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
                   </li>
                 ))}
               </ul>
-          </section>
+          </details>
     </div>
   );
 }

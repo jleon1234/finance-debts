@@ -13,6 +13,7 @@ import { aCentavos, CUENTAS, dinero } from "@/lib/reparto";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 
 type Props = {
+  aviso?: React.ReactNode;
   idioma: Idioma;
   usuario: { id: string; correo: string } | null;
   deudas: Deuda[];
@@ -21,7 +22,7 @@ type Props = {
   errorCarga?: boolean;
 };
 
-export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCarga }: Props) {
+export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCarga, aviso }: Props) {
   const t = TEXTOS[idioma];
   const [estrategia, setEstrategia] = useState<Estrategia>("interes");
   const [pctExtra, setPctExtra] = useState(30);
@@ -141,6 +142,8 @@ export default function Deudas({ idioma, usuario, deudas, ultimo, pagos, errorCa
         <p className="chico">{t.cuantasDeudas(activas.length)}</p>
         {enPausa > 0 && <p>{t.pausadoAparte(dinero(enPausa))}</p>}
       </section>
+
+      {aviso}
 
       <div className="columnas">
         <div className="panel">

@@ -1,5 +1,4 @@
 import { CircleAlert, CircleCheck } from "lucide-react";
-import Link from "next/link";
 import { cuotasDelMes, type Deuda } from "@/lib/deudas";
 import type { Pago } from "@/lib/datos";
 import { TEXTOS, type Idioma } from "@/lib/i18n";
@@ -36,7 +35,6 @@ export default function Cuotas({ idioma, deudas, pagos, mes, gastos, gustos, fij
         ))}
       </ul>
       <p className="consejo">{consejo}</p>
-      {c.falta > 0 && <Link href="/deudas" className="chip">{t.irAPagar}</Link>}
     </section>
   );
 }
