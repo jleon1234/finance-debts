@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Gamepad2, PiggyBank, ShieldCheck, ShoppingBasket, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { refrescar } from "@/app/actions";
@@ -20,6 +20,7 @@ import { crearClienteNavegador } from "@/lib/supabase/client";
 
 type Props = { idioma: Idioma; usuario: string | null; pagos?: Pago[]; ingresos: Ingreso[]; deudas: Deuda[]; gastos?: Gasto[]; metas?: Meta[]; fijos?: Fijo[] | null; traspasos?: Traspaso[] | null; errorCarga?: boolean };
 type Filtro = "mes" | "anio" | "todo";
+const ICONOS = { gastos: ShoppingBasket, gustos: Gamepad2, ahorro: PiggyBank, emergencia: ShieldCheck };
 
 export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas: todas, gastos = [], metas = [], fijos = [], traspasos = [], errorCarga }: Props) {
   const t = TEXTOS[idioma];
@@ -99,6 +100,7 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
         <section className="hero">
           <p>{t.llevasGuardado}</p>
           <p className="gran-total">{dinero(saldo.ahorro.queda + saldo.emergencia.queda)}</p>
+          <PiggyBank className="hero-dibujo" aria-hidden size={120} strokeWidth={1.4} />
         </section>
         <section className="tarjeta">
           <p className="suave chico">{t.recibido}</p>
@@ -114,21 +116,30 @@ export default function Resumen({ idioma, usuario, pagos = [], ingresos, deudas:
 
       {hoy && avisos.map((a) => <p key={a} className="mensaje error" role="alert">{a}</p>)}
 
+      <h2>{t.cuantoQueda}</h2>
+      <ul className="totales">
+        {CUENTAS.map((c) => {
+          const Icono = ICONOS[c.id];
+          const { entro, salio, queda } = saldo[c.id];
+          const resto = entro > 0 ? Math.round(Math.min(1, Math.max(0, queda / entro)) * 100) : 0;
+          return (
+            <li key={c.id} className="tarjeta cuenta viva" style={{ "--color": c.color } as React.CSSProperties}>
+              <div className="ficha"><Icono aria-hidden size={22} /></div>
+              <p className="chico"><Explicar idioma={idioma} cuenta={c.id} /></p>
+              <p className="valor"><strong>{hoy ? dinero(queda) : "…"}</strong></p>
+              <div className="nivel" role="progressbar" aria-label={t.cuentas[c.id].nombre} aria-valuemin={0} aria-valuemax={100} aria-valuenow={resto}>
+                <span style={{ width: `${resto}%` }} />
+              </div>
+              <p className="suave chico">{t.entroSalio(dinero(entro), dinero(salio))}</p>
+              {c.id === "ahorro" && apartado > 0 && <p className="suave chico">{t.enMetas(dinero(apartado))}</p>}
+            </li>
+          );
+        })}
+      </ul>
+
       {hoy && <Cuotas idioma={idioma} deudas={deudas} pagos={pagos} mes={hoy.slice(0, 7)} gastos={saldo.gastos.queda - porPagar("gastos")} gustos={saldo.gustos.queda - porPagar("gustos")} fijos={porPagar("gastos")} sinSueldo={saldo.gastos.entro === 0} />}
 
       {fijos && <Fijos idioma={idioma} usuario={usuario} fijos={fijos} saldo={saldo} hoy={hoy} />}
-
-      <h2>{t.cuantoQueda}</h2>
-      <ul className="totales">
-        {CUENTAS.map((c) => (
-          <li key={c.id} className="tarjeta cuenta" style={{ "--color": c.color } as React.CSSProperties}>
-            <p className="suave chico"><Explicar idioma={idioma} cuenta={c.id} /></p>
-            <p className="valor"><strong>{hoy ? dinero(saldo[c.id].queda) : "…"}</strong></p>
-            <p className="suave chico">{t.entroSalio(dinero(saldo[c.id].entro), dinero(saldo[c.id].salio))}</p>
-            {c.id === "ahorro" && apartado > 0 && <p className="suave chico">{t.enMetas(dinero(apartado))}</p>}
-          </li>
-        ))}
-      </ul>
 
       <div className="dos-mitades">
         <Registrar idioma={idioma} usuario={usuario} deudas={deudas} saldo={saldo} conTraspasos={traspasos !== null} />
